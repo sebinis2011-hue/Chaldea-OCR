@@ -37,12 +37,11 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle
+        # setup-gradle v4 validates the checked-in Wrapper JAR automatically.
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.6.0"
 
       - name: Run checks and build debug/release libraries
-        run: gradle --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease
+        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease
 
       - name: Run Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
@@ -51,4 +50,4 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: gradle --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest
+          script: ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest
