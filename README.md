@@ -57,6 +57,7 @@ The first implementation will favor a small, testable API over a large feature s
 - `docs/architecture.md` — architectural principles and data flow.
 - `docs/roadmap.md` — staged development plan.
 - `docs/preflight-audit.md` — current findings and preventive checks.
+- `docs/engine-evaluation.md` — Japanese/English engine candidates and benchmark gates.
 - `CONTRIBUTING.md` — contribution and testing expectations.
 - `THIRD_PARTY_NOTICES.md` — dependency and model license inventory.
 
