@@ -1,6 +1,5 @@
 package dev.chaldea.ocr
 
-import android.graphics.Rect
 import android.os.CancellationSignal
 import com.googlecode.tesseract.android.ResultIterator
 import com.googlecode.tesseract.android.TessBaseAPI
@@ -63,12 +62,12 @@ class TesseractOcrEngine(
                     throwIfOcrCancelled(cancellationSignal)
 
                     // This call triggers recognition; the iterator exposes word boxes.
-                    val recognizedText = engine.uTF8Text.orEmpty()
+                    val recognizedText = engine.getUTF8Text().orEmpty()
                     throwIfOcrCancelled(cancellationSignal)
                     if (recognizedText.isBlank()) {
                         emptyList()
                     } else {
-                        collectWordRegions(engine.resultIterator, input.width, input.height, options.maxRegions, cancellationSignal)
+                        collectWordRegions(engine.getResultIterator(), input.width, input.height, options.maxRegions, cancellationSignal)
                     }
                 } finally {
                     cancellationSignal?.setOnCancelListener(null)
