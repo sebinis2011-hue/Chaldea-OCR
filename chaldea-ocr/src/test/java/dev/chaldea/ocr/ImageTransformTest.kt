@@ -34,9 +34,11 @@ class ImageTransformTest {
     @Test
     fun rotationMapsAllFourCorners() {
         val original = TextBounds(0, 0, 10, 20)
-        val rotated = ImageTransform.rotationDegrees(90.0).mapBounds(original)
+        val rotation = ImageTransform.rotationDegrees(90.0, translateX = 20.0)
+        val rotated = rotation.mapBounds(original)
 
-        assertEquals(TextBounds(-20, 0, 0, 10), rotated)
+        assertEquals(TextBounds(0, 0, 20, 10), rotated)
+        assertEquals(original, rotation.inverse().mapBounds(rotated))
     }
 
     @Test
