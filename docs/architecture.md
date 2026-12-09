@@ -10,11 +10,15 @@ The repository currently contains an Android library module and an initial Kotli
 - `OcrInput` wraps a caller-owned Android `Bitmap`.
 - `TextBounds` represents a non-empty rectangle in original-image pixel coordinates, with exclusive right/bottom edges.
 - `TextRegion` represents recognized text, bounds, and optional confidence/language metadata.
-- `OcrOptions` contains shared language hints and a maximum region count. Language tags are defensively copied and exposed as an unmodifiable snapshot.
+- `OcrOptions` contains BCP-47 language hints, a preferred writing direction, and a maximum region count. Japanese (`ja`) and English (`en`) are first-class language constants. Language tags are defensively copied and exposed as an unmodifiable snapshot.
+- `OcrErrorCode` and `OcrException` provide stable engine-independent failure categories.
+- `OcrEngine.recognize` accepts an Android `CancellationSignal`; adapters can use `throwIfOcrCancelled` at safe checkpoints.
+- `ImageTransform` maps OCR bounds between processed and original image coordinate spaces.
+- `OcrInput.acquireCpuBitmap` borrows software bitmaps and safely copies hardware-backed bitmaps into a scoped CPU-readable lease.
 - `OcrResult` contains image dimensions, regions, engine identifier, and optional processing time. Regions are defensively copied and exposed as an unmodifiable snapshot.
 - `OcrEngine` is a blocking adapter interface.
 
-No OCR engine, model, native runtime, preprocessing pipeline, or cancellation mechanism is integrated. The API is still provisional and must not be treated as a stable v1 contract. `OcrOptions` and `OcrResult` are regular classes (not data classes) so they can enforce defensive collection snapshots; their final equality/copy semantics remain an API design decision.
+No OCR engine, language model, native runtime, or preprocessing pipeline is integrated. Cancellation is represented in the provisional API contract, but no engine adapter exists yet to validate cooperative cancellation end to end. The API is still provisional and must not be treated as a stable v1 contract. `OcrOptions` and `OcrResult` are regular classes (not data classes) so they can enforce defensive collection snapshots; their final equality/copy semantics remain an API design decision.
 
 ## Processing pipeline
 
@@ -60,12 +64,14 @@ Each adapter must:
 - `OcrInput.requireUsable()` detects recycling and dimension changes, but cannot lock the bitmap or detect pixel mutations.
 - Android `Bitmap.Config.HARDWARE` is GPU-memory-only; `getPixel()` and `getPixels()` throw for it. A CPU OCR adapter must account for this.
 - Unless an adapter documents thread safety, one engine instance must not be used concurrently or closed during recognition.
-- Cancellation is not yet supported; continuous frame processing is blocked until it is designed.
+- Cancellation is cooperative through Android `CancellationSignal`; each adapter must check it between expensive stages.
 - Image dimensions and memory use must be bounded by adapters.
 - Repeated frames must not create unbounded queues.
 - Continuous recognition belongs in a separate scheduling layer, not inside a single-image OCR call.
 
-## Japanese layout
+## Japanese and English game text
+
+The initial game profiles are Japanese (`ja`) for FGO JP and English (`en`) for FGO NA. Language hints are BCP-47 tags, while each engine adapter maps them to its own model identifiers. For a Tesseract adapter, the expected mapping is `ja` to `jpn` (and `jpn_vert` for an explicit vertical-writing mode), and `en` to `eng`. Keep engine-specific identifiers out of the public API.
 
 Japanese game text needs separate evaluation for horizontal and vertical writing. Recognition and reading order are different problems: a recognizer can identify characters while returning dialogue columns in the wrong order. Future result metadata may need writing direction, region grouping, and reading-order hints. Add those only after a representative test corpus defines the behavior.
 
