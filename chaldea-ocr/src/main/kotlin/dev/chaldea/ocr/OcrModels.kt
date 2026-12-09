@@ -52,6 +52,13 @@ data class TextRegion(
     }
 }
 
+/** Preferred reading direction for text regions in a screenshot. */
+enum class OcrWritingDirection {
+    AUTO,
+    HORIZONTAL,
+    VERTICAL,
+}
+
 /**
  * Options shared by OCR engine adapters.
  *
@@ -64,6 +71,7 @@ class OcrOptions(
     languageTags: List<String> = emptyList(),
     val maxRegions: Int = 256,
     val preferAccurateRecognition: Boolean = false,
+    val writingDirection: OcrWritingDirection = OcrWritingDirection.AUTO,
 ) {
     val languageTags: List<String> =
         Collections.unmodifiableList(ArrayList(languageTags))
