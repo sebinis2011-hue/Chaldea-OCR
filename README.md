@@ -8,7 +8,7 @@ The library is designed to run locally on the device. A network connection or pa
 
 ## Project status
 
-**Early planning / architecture stage.** No OCR engine has been selected or integrated yet. APIs, performance targets, supported languages, and licensing are subject to validation.
+**Early prototype: Android library module, public API skeleton, data models, unit tests, and CI are present. No OCR engine is integrated yet.** This repository currently builds, but it does not recognize text. API shape, engine choice, supported languages, performance, and licensing are still subject to validation.
 
 ## Goals
 
@@ -26,6 +26,19 @@ The library is designed to run locally on the device. A network connection or pa
 - Requiring cloud services, accounts, or paid API keys.
 - Promising perfect recognition for every game, font, or screen.
 - Reconstructing the original game background when drawing translated text.
+- Continuous video/frame recognition before cancellation, scheduling, and memory limits are validated.
+
+## Current implementation
+
+- Android library module: `:chaldea-ocr`.
+- Minimum Android SDK: 23.
+- Compile SDK: 36.
+- Java target: 17.
+- Public model/API skeleton: `OcrInput`, `TextBounds`, `TextRegion`, `OcrOptions`, `OcrResult`, and `OcrEngine`.
+- Unit tests for model validation.
+- GitHub Actions build and unit-test workflow.
+
+See [the preflight audit](docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
 
 ## Planned architecture
 
@@ -41,14 +54,15 @@ The first implementation will favor a small, testable API over a large feature s
 
 - `docs/architecture.md` — architectural principles and data flow.
 - `docs/roadmap.md` — staged development plan.
+- `docs/preflight-audit.md` — current findings and preventive checks.
 - `CONTRIBUTING.md` — contribution and testing expectations.
 - `THIRD_PARTY_NOTICES.md` — dependency and model license inventory.
 
 ## Licensing
 
-The intended license for original project code is **GNU GPL v3.0**. Third-party engines, libraries, and model files retain their own licenses and notices. The project will not claim that the app's license automatically changes the license of separately distributed model weights.
+The intended license for original project code is **GNU GPL v3.0**; the repository includes the complete `LICENSE` file. Third-party engines, libraries, and model files retain their own licenses and notices. The project license does not automatically change the license of separately distributed model weights.
 
-The complete GPL-3.0 license text must be included before the first public source release.
+**Important library-distribution decision still open:** GPL-3.0 can impose copyleft obligations on applications that distribute a combined work linking the library. Before v1, decide whether GPL-3.0 is intentional for all downstream consumers or whether LGPL/permissive licensing better matches the goal of broad Android-library reuse. Do not change the license without an explicit maintainer decision.
 
 ## Development principles
 
