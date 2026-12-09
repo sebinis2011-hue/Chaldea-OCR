@@ -25,8 +25,11 @@ class OcrInput(
     /**
      * Call immediately before reading pixels. A caller can recycle a Bitmap after
      * constructing OcrInput, so constructor validation alone is not sufficient.
+     *
+     * This check does not lock the bitmap; the caller must still keep it unchanged
+     * and alive for the full duration of recognition.
      */
-    internal fun requireUsable() {
+    fun requireUsable() {
         check(!bitmap.isRecycled) { "OCR input bitmap was recycled before recognition completed." }
     }
 }
