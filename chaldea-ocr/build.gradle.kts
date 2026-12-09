@@ -8,6 +8,11 @@ android {
 
     defaultConfig {
         minSdk = 23
+        aarMetadata {
+            // The current public API only uses platform APIs available before API 23.
+            // Keep consumers from needing compileSdk 36 solely because this library uses it to build.
+            minCompileSdk = 23
+        }
         consumerProguardFiles("consumer-rules.pro")
     }
 
