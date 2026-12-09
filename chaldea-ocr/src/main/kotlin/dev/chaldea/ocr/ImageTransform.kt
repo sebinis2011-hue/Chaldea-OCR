@@ -83,12 +83,16 @@ data class ImageTransform(
         fun translation(x: Double, y: Double): ImageTransform =
             ImageTransform(1.0, 0.0, 0.0, 1.0, x, y)
 
-        fun rotationDegrees(degrees: Double): ImageTransform {
+        fun rotationDegrees(
+            degrees: Double,
+            translateX: Double = 0.0,
+            translateY: Double = 0.0,
+        ): ImageTransform {
             require(degrees.isFinite()) { "Rotation must be finite." }
             val radians = Math.toRadians(degrees)
             val cosine = cos(radians)
             val sine = sin(radians)
-            return ImageTransform(cosine, sine, -sine, cosine, 0.0, 0.0)
+            return ImageTransform(cosine, sine, -sine, cosine, translateX, translateY)
         }
     }
 }
