@@ -4,6 +4,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
+import kotlin.math.round
 
 /**
  * A 2D affine transform mapping source-image coordinates into processed-image
@@ -43,10 +44,14 @@ data class ImageTransform(
             mapPoint(bounds.left.toDouble(), bounds.bottom.toDouble()),
             mapPoint(bounds.right.toDouble(), bounds.bottom.toDouble()),
         )
-        val minX = floor(points.minOf { it.first }).toInt()
-        val minY = floor(points.minOf { it.second }).toInt()
-        val maxX = ceil(points.maxOf { it.first }).toInt()
-        val maxY = ceil(points.maxOf { it.second }).toInt()
+        fun snap(value: Double): Double {
+            val nearestInteger = round(value)
+            return if (kotlin.math.abs(value - nearestInteger) < 1e-9) nearestInteger else value
+        }
+        val minX = floor(snap(points.minOf { it.first })).toInt()
+        val minY = floor(snap(points.minOf { it.second })).toInt()
+        val maxX = ceil(snap(points.maxOf { it.first })).toInt()
+        val maxY = ceil(snap(points.maxOf { it.second })).toInt()
         return TextBounds(minX, minY, maxX, maxY)
     }
 
