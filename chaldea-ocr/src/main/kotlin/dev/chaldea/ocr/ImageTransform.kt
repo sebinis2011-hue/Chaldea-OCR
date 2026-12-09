@@ -14,7 +14,9 @@ import kotlin.math.round
  * y' = b*x + d*y + ty
  *
  * Use [inverse] to map OCR bounds from a resized/cropped/rotated image back
- * into the original image coordinate space promised by [OcrResult].
+ * into the original image coordinate space promised by [OcrResult]. For rotations,
+ * include a translation that keeps the transformed image inside a positive canvas;
+ * [TextBounds] intentionally rejects negative coordinates.
  */
 data class ImageTransform(
     val a: Double,
@@ -28,7 +30,8 @@ data class ImageTransform(
         require(listOf(a, b, c, d, tx, ty).all { it.isFinite() }) {
             "Transform coefficients must be finite."
         }
-        require(kotlin.math.abs(a * d - b * c) > 1e-12) {
+        val determinant = a * d - b * c
+        require(determinant.isFinite() && determinant != 0.0) {
             "Transform must be invertible."
         }
     }
@@ -83,6 +86,7 @@ data class ImageTransform(
         fun translation(x: Double, y: Double): ImageTransform =
             ImageTransform(1.0, 0.0, 0.0, 1.0, x, y)
 
+        /** Rotation around the origin; supply translation to move the result into the image canvas. */
         fun rotationDegrees(
             degrees: Double,
             translateX: Double = 0.0,
