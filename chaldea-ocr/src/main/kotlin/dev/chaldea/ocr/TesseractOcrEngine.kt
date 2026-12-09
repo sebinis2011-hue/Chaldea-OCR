@@ -1,0 +1,213 @@
+package dev.chaldea.ocr
+
+import android.graphics.Rect
+import android.os.CancellationSignal
+import com.googlecode.tesseract.android.ResultIterator
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.File
+import java.util.Locale
+
+/**
+ * Experimental Tesseract 5 adapter.
+ *
+ * The caller supplies an app-private directory named "tessdata" containing
+ * the selected .traineddata file. No network access or model download occurs.
+ *
+ * One engine instance serializes recognition and language changes. Callers
+ * must still run [recognize] off the Android main thread.
+ */
+class TesseractOcrEngine(
+    private val tessdataDirectory: File,
+    defaultLanguageTag: String = OcrLanguageTags.JAPANESE,
+) : OcrEngine {
+    override val engineId: String = "tesseract4android-4.9.0"
+
+    private val defaultModel = modelFor(defaultLanguageTag)
+    private var api: TessBaseAPI? = null
+    private var loadedModel: String? = null
+    private var closed = false
+
+    @Synchronized
+    override fun recognize(
+        input: OcrInput,
+        options: OcrOptions,
+        cancellationSignal: CancellationSignal?,
+    ): OcrResult {
+        checkOpen()
+        try {
+            throwIfOcrCancelled(cancellationSignal)
+            input.requireUsable()
+
+            val model = selectedModel(options)
+            val trainedData = File(tessdataDirectory, "$model.traineddata")
+            if (!trainedData.isFile || trainedData.length() <= 0L) {
+                throw OcrException(
+                    OcrErrorCode.MISSING_LANGUAGE_DATA,
+                    "Missing or empty Tesseract model: ${trainedData.name}",
+                )
+            }
+
+            val engine = ensureInitialized(model)
+            val startedAt = System.nanoTime()
+            val regions = input.acquireCpuBitmap().use { lease ->
+                throwIfOcrCancelled(cancellationSignal)
+                val listener = CancellationSignal.OnCancelListener {
+                    // TessBaseAPI.stop() is intended to interrupt recognition.
+                    // The synchronized engine lock prevents recycle() racing this call.
+                    runCatching { engine.stop() }
+                }
+                cancellationSignal?.setOnCancelListener(listener)
+                try {
+                    engine.setPageSegMode(pageSegmentationMode(options))
+                    engine.setImage(lease.bitmap)
+                    throwIfOcrCancelled(cancellationSignal)
+
+                    // This call triggers recognition; the iterator exposes word boxes.
+                    val recognizedText = engine.uTF8Text.orEmpty()
+                    throwIfOcrCancelled(cancellationSignal)
+                    if (recognizedText.isBlank()) {
+                        emptyList()
+                    } else {
+                        collectWordRegions(engine.resultIterator, input.width, input.height, options.maxRegions, cancellationSignal)
+                    }
+                } finally {
+                    cancellationSignal?.setOnCancelListener(null)
+                }
+            }
+
+            throwIfOcrCancelled(cancellationSignal)
+            return OcrResult(
+                imageWidth = input.width,
+                imageHeight = input.height,
+                regions = regions,
+                engineId = engineId,
+                processingTimeMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L),
+            )
+        } catch (error: OcrException) {
+            throw error
+        } catch (error: IllegalStateException) {
+            throw OcrException(OcrErrorCode.INVALID_INPUT, "Tesseract could not use the supplied image.", error)
+        } catch (error: RuntimeException) {
+            throw OcrException(OcrErrorCode.RECOGNITION_FAILED, "Tesseract recognition failed.", error)
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        api?.recycle()
+        api = null
+        loadedModel = null
+    }
+
+    private fun checkOpen() {
+        if (closed) {
+            throw OcrException(OcrErrorCode.ENGINE_CLOSED, "Tesseract engine is closed.")
+        }
+    }
+
+    private fun selectedModel(options: OcrOptions): String {
+        if (options.languageTags.size > 1) {
+            throw OcrException(
+                OcrErrorCode.INVALID_INPUT,
+                "Select one language profile per recognition call (ja or en); mixed-language OCR is not enabled in this experiment.",
+            )
+        }
+        return options.languageTags.singleOrNull()?.let(::modelFor) ?: defaultModel
+    }
+
+    private fun ensureInitialized(model: String): TessBaseAPI {
+        val existing = api
+        if (existing != null && loadedModel == model) return existing
+
+        val dataParent = tessdataDirectory.absoluteFile.parentFile
+            ?: throw OcrException(OcrErrorCode.ENGINE_INITIALIZATION_FAILED, "Invalid tessdata directory.")
+        if (!tessdataDirectory.isDirectory) {
+            throw OcrException(
+                OcrErrorCode.MISSING_LANGUAGE_DATA,
+                "Tesseract data directory does not exist: ${tessdataDirectory.absolutePath}",
+            )
+        }
+
+        val engine = existing ?: try {
+            TessBaseAPI()
+        } catch (error: RuntimeException) {
+            throw OcrException(OcrErrorCode.ENGINE_INITIALIZATION_FAILED, "Could not create Tesseract native engine.", error)
+        }
+
+        val initialized = try {
+            engine.init(dataParent.absolutePath.trimEnd(File.separatorChar) + File.separator, model, TessBaseAPI.OEM_LSTM_ONLY)
+        } catch (error: RuntimeException) {
+            if (existing == null) engine.recycle()
+            throw OcrException(OcrErrorCode.ENGINE_INITIALIZATION_FAILED, "Could not initialize Tesseract model '$model'.", error)
+        }
+        if (!initialized) {
+            if (existing == null) engine.recycle()
+            throw OcrException(
+                OcrErrorCode.ENGINE_INITIALIZATION_FAILED,
+                "Tesseract rejected model '$model'. Check model version and tessdata directory.",
+            )
+        }
+
+        api = engine
+        loadedModel = model
+        return engine
+    }
+
+    private fun collectWordRegions(
+        iterator: ResultIterator?,
+        imageWidth: Int,
+        imageHeight: Int,
+        maxRegions: Int,
+        cancellationSignal: CancellationSignal?,
+    ): List<TextRegion> {
+        if (iterator == null) return emptyList()
+        val output = ArrayList<TextRegion>()
+        try {
+            iterator.begin()
+            do {
+                throwIfOcrCancelled(cancellationSignal)
+                val word = iterator.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)?.trim().orEmpty()
+                val rect = iterator.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                if (word.isNotEmpty()) {
+                    val left = rect.left.coerceIn(0, imageWidth)
+                    val top = rect.top.coerceIn(0, imageHeight)
+                    val right = rect.right.coerceIn(0, imageWidth)
+                    val bottom = rect.bottom.coerceIn(0, imageHeight)
+                    if (right > left && bottom > top) {
+                        val confidence = iterator.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                        output += TextRegion(
+                            text = word,
+                            bounds = TextBounds(left, top, right, bottom),
+                            confidence = confidence.takeIf { it.isFinite() }?.div(100f)?.coerceIn(0f, 1f),
+                            languageTag = if (loadedModel == "jpn") "ja" else "en",
+                        )
+                    }
+                }
+            } while (output.size < maxRegions && iterator.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
+        } finally {
+            iterator.delete()
+        }
+        return output
+    }
+
+    private fun pageSegmentationMode(options: OcrOptions): Int =
+        when (options.writingDirection) {
+            OcrWritingDirection.VERTICAL -> TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK_VERT_TEXT
+            OcrWritingDirection.HORIZONTAL -> TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
+            OcrWritingDirection.AUTO -> TessBaseAPI.PageSegMode.PSM_AUTO
+        }
+
+    private fun modelFor(languageTag: String): String {
+        val language = Locale.forLanguageTag(languageTag).language.lowercase(Locale.ROOT)
+        return when (language) {
+            "ja" -> "jpn"
+            "en" -> "eng"
+            else -> throw OcrException(
+                OcrErrorCode.INVALID_INPUT,
+                "Unsupported Tesseract language '$languageTag'. Supported profiles are ja and en.",
+            )
+        }
+    }
+}
