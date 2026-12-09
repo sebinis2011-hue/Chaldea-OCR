@@ -19,7 +19,7 @@ This roadmap is provisional. A stage is complete only when its acceptance criter
 
 - [ ] Evaluate candidate local OCR engines and their Android integration.
 - [ ] Verify licenses for engine, Android wrapper, native dependencies, and language data.
-- [ ] Select one Japanese language-data path.
+- [ ] Select Japanese and English language-data paths (`jpn`, `jpn_vert`, `eng` for the Tesseract candidate).
 - [ ] Recognize a fixed set of sample images.
 - [ ] Record accuracy, latency, memory, and APK-size baselines.
 
@@ -30,19 +30,19 @@ This roadmap is provisional. A stage is complete only when its acceptance criter
 - [x] Define initial input, result, region, options, and engine types (provisional).
 - [x] Define original-image coordinate contract.
 - [x] Add initial model validation tests.
-- [ ] Define typed errors and cancellation.
+- [x] Define typed engine-independent errors and cooperative cancellation contract (adapter validation pending).
 - [ ] Finalize Bitmap ownership and engine concurrency/lifecycle behavior.
-- [ ] Add coordinate transform utilities and regression tests.
-- [ ] Add unit and instrumentation tests.
+- [x] Add affine coordinate transform utilities and regression tests.
+- [x] Add initial Bitmap lifecycle/hardware instrumentation tests (CI result pending).
 - [ ] Document a minimal consumer integration.
 
 **Exit criteria:** a separate sample Android app can call the library without depending on engine-specific APIs.
 
-## Stage 3 — Japanese game text
+## Stage 3 — Japanese and English game text
 
 - [ ] Build a representative test corpus with permission-safe screenshots.
-- [ ] Include horizontal and vertical Japanese fixtures.
-- [ ] Measure small-font and dialogue recognition.
+- [ ] Include Japanese horizontal/vertical and English horizontal fixtures.
+- [ ] Measure small-font and dialogue recognition separately for JP and NA.
 - [ ] Evaluate preprocessing options.
 - [ ] Add configurable region grouping and text ordering.
 - [ ] Track known recognition failures.
