@@ -3,6 +3,9 @@ package dev.chaldea.ocr
 /**
  * Rectangle in pixels relative to the original input image.
  * Right and bottom are exclusive, matching Android's common rectangle convention.
+ *
+ * OCR regions must have a non-zero area. Bounds are validated against the image
+ * dimensions when they are placed in an [OcrResult].
  */
 data class TextBounds(
     val left: Int,
@@ -12,7 +15,7 @@ data class TextBounds(
 ) {
     init {
         require(left >= 0 && top >= 0) { "Bounds cannot start outside the image." }
-        require(right >= left && bottom >= top) { "Bounds must not have negative dimensions." }
+        require(right > left && bottom > top) { "Bounds must have positive width and height." }
     }
 
     val width: Int get() = right - left
@@ -27,8 +30,11 @@ data class TextRegion(
     val languageTag: String? = null,
 ) {
     init {
-        require(confidence == null || confidence in 0f..1f) {
-            "Confidence must be between 0.0 and 1.0."
+        require(confidence == null || confidence.isFinite() && confidence in 0f..1f) {
+            "Confidence must be a finite value between 0.0 and 1.0."
+        }
+        require(languageTag == null || languageTag.isNotBlank()) {
+            "languageTag cannot be blank."
         }
     }
 }
