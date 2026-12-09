@@ -1,49 +1,57 @@
 # OCR engine evaluation — Japanese and English game text
 
-Status: evaluation plan; no engine dependency has been added to the library.
+Status: Tesseract4Android 4.9.0 is now integrated as an experimental adapter on a dedicated branch. It is not yet approved for production use and no language models are bundled.
 
 ## Initial language requirements
 
-| Game target | Public language hint | Candidate Tesseract model | Writing direction |
+| Game target | Public language hint | Tesseract model | Writing direction |
 |---|---|---|---|
-| FGO JP | `ja` | `jpn`; test `jpn_vert` explicitly for vertical text | Auto / horizontal / vertical |
+| FGO JP | `ja` | `jpn`; test `jpn_vert` explicitly if vertical samples need it | Auto / horizontal / vertical |
 | FGO NA | `en` | `eng` | Auto / horizontal |
 
-The public API uses BCP-47 tags and `OcrWritingDirection`. It must not expose Tesseract model filenames. The adapter owns the mapping from public language tags and direction hints to engine-specific model names.
+The public API uses BCP-47 tags and `OcrWritingDirection`. It does not expose Tesseract model filenames. The adapter maps `ja` to `jpn` and `en` to `eng`.
 
-## Leading proof-of-concept candidate: Tesseract4Android
+## Experimental Android adapter
 
-Repository: https://github.com/adaptech-cz/Tesseract4Android
+- Wrapper: Tesseract4Android `4.9.0`, pinned as `com.github.adaptech-cz:Tesseract4Android:4.9.0`.
+- Native OCR: Tesseract `5.5.1`.
+- Variant: Standard single-threaded build, not OpenMP.
+- Wrapper minimum Android version: API 21; Chaldea-OCR remains API 23.
+- Wrapper license: Apache-2.0.
+- Upstream sources: https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0
 
-The latest release inspected for this evaluation is 4.9.0. Its release notes state that it updates Tesseract to 5.5.1. The wrapper is Apache-2.0, supports Android API 21+, and offers Standard (single-threaded) and OpenMP variants. Its README says the Java/JNI API is not thread-safe for concurrent calls on one `TessBaseAPI` instance. It requires language data files in a readable `tessdata` directory, which for modern Android should be app-private storage.
+The adapter is serialized per engine instance, uses LSTM-only mode, returns word-level boxes, maps confidence to 0..1, and supports cooperative cancellation through Tesseract's stop operation. Recognition is blocking and must run off the Android main thread.
 
-**Initial experiment choice:** evaluate the Standard variant first. Do not select OpenMP until measurements on modest Android devices show that it improves latency without unacceptable CPU, memory, thermal, or battery costs.
+This integration is an engineering proof of concept, not an accuracy claim. Build and runtime compatibility must be verified by CI and device testing before approval.
 
-This is a candidate, not an approved dependency. Before integration, pin the exact release, inspect its packaged ABIs and native binaries, verify all transitive licenses, and compile a minimal Android adapter against the current AGP/Gradle baseline.
+## Language data
 
-## Candidate language data
-
-Official repository: https://github.com/tesseract-ocr/tessdata_fast
+Official model source: https://github.com/tesseract-ocr/tessdata_fast
 
 - `eng.traineddata`: English for FGO NA.
 - `jpn.traineddata`: Japanese baseline for FGO JP.
-- `jpn_vert.traineddata`: explicit vertical-writing experiment for Japanese.
+- `jpn_vert.traineddata`: separate vertical-writing experiment only if required by the benchmark corpus.
 
-The official model repository documents that the Japanese model normally loads the vertical model as a secondary model, but this behavior must be tested with the actual Android wrapper and game screenshots. Do not assume that a general page segmentation mode solves dialogue-column ordering.
+The official tessdata_fast repository is Apache-2.0. The upstream project notes that `jpn` can load `jpn_vert` as a secondary model. Validate this behavior against the exact pinned model commit before deciding whether the separate vertical file must be installed.
 
-The tessdata_fast repository and Tesseract engine use Apache-2.0 licensing. The exact model files and dependency notices must still be recorded by commit/hash when selected.
+Models are deliberately not bundled and are not downloaded by the adapter. The host app must place the selected files in an app-private directory named `tessdata`. The adapter checks for a non-empty model file and reports `MISSING_LANGUAGE_DATA` when absent.
 
-## Loading and storage policy
+Example layout:
 
-The core library must not require a network connection. The future engine integration should support:
+```text
+<app-private-files>/
+└── tessdata/
+    ├── eng.traineddata
+    └── jpn.traineddata
+```
 
-1. A user/app-provided model directory.
-2. Optional first-party model downloads with explicit user consent, integrity hashes, and resumable storage.
-3. Bundled models only when APK size and redistribution terms are acceptable.
+Select one language profile per call. The experimental adapter intentionally rejects multiple simultaneous language tags; automatic JP/NA language detection is not implemented yet.
 
-Never download an unverified `.traineddata` file or silently fetch models in the background. Store models in app-private storage, validate expected file size and SHA-256, and expose missing-model failures as `OcrErrorCode.MISSING_LANGUAGE_DATA`.
+## Dependency and license review
 
-For FGO JP and NA, prefer loading only the selected language profile rather than loading `jpn+eng` together by default. Tesseract documentation notes that loading multiple languages increases processing work; mixed-language mode should be tested only for screenshots that actually mix Japanese and English.
+Tesseract4Android's wrapper and Tesseract OCR are Apache-2.0. Its release also includes Leptonica 1.85.0, libjpeg v9f, and libpng 1.6.48. Leptonica is BSD-2-Clause; libjpeg and libpng carry their own notices. The final redistribution review must inspect the exact source notices and native AAR contents before any bundled release.
+
+No language model is copied into this repository. Model license and hash must be recorded separately when the project chooses a pinned tessdata_fast commit.
 
 ## Benchmark corpus
 
@@ -76,16 +84,16 @@ Compare candidate engines and model variants on the same device and fixtures:
 - AAR/APK size, installed model storage, and supported ABIs.
 - Initialization time and language-switching cost.
 
-Do not declare an engine "good" based on a few hand-picked screenshots. Publish the corpus version, device, OS, engine/model hashes, settings, and known failures with every benchmark.
+Do not declare an engine "good" based on a few hand-picked screenshots. Publish corpus version, device, OS, engine/model hashes, settings, and known failures with every benchmark.
 
 ## Decision gate
 
-Tesseract4Android becomes the first integrated engine only if it:
-
-1. Builds and runs on the supported Android baseline.
-2. Recognizes both Japanese and English using the intended language profiles.
-3. Produces useful bounding boxes in original-image coordinates.
-4. Meets the project’s measured memory and latency budget on at least one modest physical Android device.
-5. Passes license, ABI, and dependency review.
+Tesseract4Android remains experimental until it:
+1. Builds on the supported Android baseline.
+2. Passes native library loading and recognition tests on physical ARM64 Android.
+3. Recognizes both Japanese and English using the intended profiles.
+4. Produces useful bounding boxes in original-image coordinates.
+5. Meets measured memory and latency budgets on a modest physical device.
+6. Passes full transitive license, ABI, and native-binary review.
 
 If it fails the game-font or small-text accuracy gate, compare another engine rather than silently lowering the acceptance criteria.
