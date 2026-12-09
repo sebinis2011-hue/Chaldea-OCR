@@ -31,7 +31,7 @@ kotlin {
 
 dependencies {
     // Experimental adapter dependency; pinned to the inspected upstream release.
-    implementation("com.github.adaptech-cz:Tesseract4Android:4.9.0")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
