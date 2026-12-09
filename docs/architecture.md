@@ -50,6 +50,7 @@ Each adapter must:
 - report its own stable `engineId`;
 - keep native resources scoped to the adapter and release them in `close()`;
 - document thread-safety and unsupported image formats;
+- explicitly handle hardware-backed bitmaps: convert to a CPU-readable software bitmap where appropriate, or return a typed unsupported-input error;
 - avoid network transmission of images or recognized text.
 
 ## Runtime constraints
@@ -57,6 +58,7 @@ Each adapter must:
 - Recognition is blocking in the current API; callers must execute it off the Android main thread.
 - Callers retain Bitmap ownership and must not mutate/recycle it until recognition returns.
 - `OcrInput.requireUsable()` detects recycling and dimension changes, but cannot lock the bitmap or detect pixel mutations.
+- Android `Bitmap.Config.HARDWARE` is GPU-memory-only; `getPixel()` and `getPixels()` throw for it. A CPU OCR adapter must account for this.
 - Unless an adapter documents thread safety, one engine instance must not be used concurrently or closed during recognition.
 - Cancellation is not yet supported; continuous frame processing is blocked until it is designed.
 - Image dimensions and memory use must be bounded by adapters.
@@ -69,7 +71,7 @@ Japanese game text needs separate evaluation for horizontal and vertical writing
 
 ## Errors and diagnostics
 
-A typed error model is not implemented. Before a public engine adapter is released, define stable failure categories for invalid input, unsupported image format, missing language data, engine initialization failure, recognition failure, and closed engine state. Diagnostics must not include screenshot contents or recognized text by default.
+A typed error model is not implemented. Before a public engine adapter is released, define stable failure categories for invalid input, unsupported image format, hardware-backed input that cannot be read, missing language data, engine initialization failure, recognition failure, and closed engine state. Diagnostics must not include screenshot contents or recognized text by default.
 
 ## Privacy
 
@@ -82,6 +84,7 @@ Core OCR processing is local. The library must not upload images or recognized t
 - JDK/Java target 17.
 - compileSdk 36.
 - minSdk 23.
+- AAR metadata declares `minCompileSdk = 23` because the current public API does not rely on newer compile-time Android APIs.
 - Kotlin is compiled through AGP 9 built-in Kotlin support; do not add the legacy `org.jetbrains.kotlin.android` plugin.
 
 The CI workflow currently installs Gradle rather than using a checked-in Gradle Wrapper. Add a verified wrapper before documenting a reproducible local build for contributors.
