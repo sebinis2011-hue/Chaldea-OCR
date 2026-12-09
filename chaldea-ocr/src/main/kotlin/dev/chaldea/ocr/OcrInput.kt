@@ -54,13 +54,3 @@ class OcrInput(
         return CpuBitmapLease(copy, ownsBitmap = true)
     }
 }
-
-/** Scoped access to a CPU-readable bitmap. */
-class CpuBitmapLease internal constructor(
-    val bitmap: Bitmap,
-    private val ownsBitmap: Boolean,
-) : AutoCloseable {
-    override fun close() {
-        if (ownsBitmap && !bitmap.isRecycled) bitmap.recycle()
-    }
-}
