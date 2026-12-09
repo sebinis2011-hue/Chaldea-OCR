@@ -1,6 +1,6 @@
 # OCR engine evaluation — Japanese and English game text
 
-Status: Tesseract4Android 4.9.0 is now integrated as an experimental adapter on a dedicated branch. It is not yet approved for production use and no language models are bundled.
+Status: Tesseract4Android 4.9.0 is now integrated as an experimental adapter on a dedicated branch. Its dependency coordinates match the upstream 4.9.0 README. It is not yet approved for production use and no language models are bundled.
 
 ## Initial language requirements
 
