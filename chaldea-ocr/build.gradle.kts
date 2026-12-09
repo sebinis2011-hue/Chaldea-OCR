@@ -8,6 +8,7 @@ android {
 
     defaultConfig {
         minSdk = 23
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         aarMetadata {
             // The current public API only uses platform APIs available before API 23.
             // Keep consumers from needing compileSdk 36 solely because this library uses it to build.
@@ -30,4 +31,6 @@ kotlin {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
