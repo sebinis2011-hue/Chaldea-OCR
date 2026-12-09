@@ -64,6 +64,37 @@ class OcrModelsTest {
     }
 
     @Test
+    fun optionsDefensivelyCopyAndProtectLanguageTags() {
+        val source = mutableListOf("ja")
+        val options = OcrOptions(languageTags = source)
+
+        source.add("en")
+
+        assertEquals(listOf("ja"), options.languageTags)
+        assertThrows(UnsupportedOperationException::class.java) {
+            (options.languageTags as MutableList<String>).add("fr")
+        }
+    }
+
+    @Test
+    fun resultDefensivelyCopiesAndProtectsRegions() {
+        val source = mutableListOf(TextRegion("hello", TextBounds(0, 0, 5, 5)))
+        val result = OcrResult(
+            imageWidth = 10,
+            imageHeight = 10,
+            regions = source,
+            engineId = "test",
+        )
+
+        source.clear()
+
+        assertEquals(1, result.regions.size)
+        assertThrows(UnsupportedOperationException::class.java) {
+            (result.regions as MutableList<TextRegion>).clear()
+        }
+    }
+
+    @Test
     fun resultRejectsRegionsOutsideOriginalImage() {
         assertThrows(IllegalArgumentException::class.java) {
             OcrResult(
