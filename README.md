@@ -38,7 +38,7 @@ The library is designed to run locally on the device. A network connection or pa
 - Language hints use BCP-47 tags (`ja`, `en`); Japanese writing direction can be hinted as automatic, horizontal, or vertical.
 - Typed errors, cooperative cancellation, affine coordinate transforms, and scoped CPU-readable Bitmap access are implemented provisionally.
 - Unit tests for model validation.
-- GitHub Actions build and unit-test workflow.
+- GitHub Actions build, unit-test, and Android emulator instrumentation workflow (new branch CI validation pending).
 
 See [the preflight audit](docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
 
