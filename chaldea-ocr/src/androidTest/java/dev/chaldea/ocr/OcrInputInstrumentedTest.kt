@@ -57,10 +57,25 @@ class OcrInputInstrumentedTest {
     }
 
     @Test
+    fun cancelledSignalBecomesTypedOcrFailure() {
+        val signal = android.os.CancellationSignal()
+        signal.cancel()
+
+        var code: OcrErrorCode? = null
+        try {
+            throwIfOcrCancelled(signal)
+        } catch (error: OcrException) {
+            code = error.code
+        }
+        assertEquals(OcrErrorCode.CANCELLED, code)
+    }
+
+    @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.O)
     fun hardwareBitmapIsCopiedAndLeaseRecyclesOnlyTheCopy() {
         val software = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         val hardware = software.copy(Bitmap.Config.HARDWARE, false)
+            ?: throw AssertionError("This emulator could not create a hardware bitmap.")
         software.recycle()
 
         assertEquals(Bitmap.Config.HARDWARE, hardware.config)
