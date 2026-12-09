@@ -14,7 +14,7 @@ The library is designed to run locally on the device. A network connection or pa
 
 - Run OCR locally on Android.
 - Return recognized text with bounding boxes and confidence where available.
-- Support Japanese game dialogue as an initial use case.
+- Support Japanese game dialogue (FGO JP) and English game text (FGO NA) as the initial language targets.
 - Keep OCR engines replaceable behind a stable library interface.
 - Work on a broad range of Android devices, including modest hardware.
 - Provide a documented integration path for independent Android applications.
@@ -35,6 +35,8 @@ The library is designed to run locally on the device. A network connection or pa
 - Compile SDK: 36.
 - Java target: 17.
 - Public model/API skeleton: `OcrInput`, `TextBounds`, `TextRegion`, `OcrOptions`, `OcrResult`, and `OcrEngine`.
+- Language hints use BCP-47 tags (`ja`, `en`); Japanese writing direction can be hinted as automatic, horizontal, or vertical.
+- Typed errors, cooperative cancellation, affine coordinate transforms, and scoped CPU-readable Bitmap access are implemented provisionally.
 - Unit tests for model validation.
 - GitHub Actions build and unit-test workflow.
 
