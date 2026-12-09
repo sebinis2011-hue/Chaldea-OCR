@@ -89,7 +89,7 @@ class OcrModelsTest {
     @Test
     fun languageHintsRejectMalformedTags() {
         assertThrows(IllegalArgumentException::class.java) {
-            OcrOptions(languageTags = listOf("not a language tag"))
+            OcrOptions(languageTags = listOf("1234"))
         }
     }
 
