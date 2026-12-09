@@ -3,33 +3,34 @@
 Date: 2026-12-09  
 Scope: current `main` branch before selecting or integrating an OCR engine.
 
-This is a preventive engineering audit, not a claim that the library is production-ready. Findings are separated into confirmed repository gaps and risks that require an engine or device experiment.
+This is a preventive engineering audit, not a claim that the library is production-ready. Findings are separated into confirmed repository gaps, mitigated issues, and risks that require an engine or device experiment.
 
 ## Executive status
 
-- The Android library project builds on GitHub Actions.
+- The Android library project builds on GitHub Actions; the latest completed run before the current API hardening passed.
 - The current code is an API skeleton and validated data-model prototype; it does not perform OCR.
 - No OCR engine, Japanese model, native runtime, or sample consumer app is integrated.
-- The current CI build is not equivalent to testing on a physical Android device.
+- CI currently runs local JVM unit tests and assembles the Android library; it does not run instrumentation tests on an emulator or physical device.
 - No accuracy, latency, memory, battery, APK-size, or ABI claims are established.
 
-## Confirmed findings
+## Confirmed findings and mitigations
 
-| Priority | Area | Finding | Required action |
+| Priority | Area | Finding | Status / required action |
 |---|---|---|---|
-| P1 | OCR functionality | No OCR engine or language data is integrated. | Keep engine selection open until a repeatable Japanese screenshot benchmark compares candidates. |
-| P1 | API lifecycle | Recognition is blocking; cancellation is not in the first API revision. | Keep continuous-frame processing out of scope until cancellation and lifecycle semantics are designed and tested. |
-| P1 | Bitmap ownership | The caller owns the Bitmap. Recycling or mutating it during recognition can race with an adapter. | Caller must keep it unchanged and alive until recognition returns; adapters can call the public `OcrInput.requireUsable()` check before reading pixels. This check is not a lock. |
-| P1 | Licensing strategy | Original source is GPL-3.0, while the project is intended to be reusable by other Android applications. GPL linking/distribution implications may be incompatible with some proprietary consumers. | Make an explicit GPL-vs-LGPL-vs-permissive licensing decision before publishing a stable library API. Do not silently change the license. |
-| P2 | Coordinate transforms | Results promise original-image coordinates, but no preprocessing/rotation/crop transform utility exists yet. | Add tested forward/inverse transforms before introducing crop, resize, rotation, or deskewing in an adapter. |
-| P2 | Japanese layout | The result model does not represent writing direction, columns, ruby/furigana, or reading order. | Add explicit layout metadata only after representative horizontal and vertical screenshot tests establish requirements. |
-| P2 | API errors | There is no typed error model for unsupported formats, missing models, initialization failure, or native runtime failure. | Design typed failures before shipping an engine adapter. |
-| P2 | Concurrency | The engine interface does not define thread safety. | Current contract says one call at a time per instance unless an adapter documents otherwise; test adapter lifecycle and close behavior. |
-| P2 | Tests | Existing tests cover model invariants only; there are no Android instrumentation tests, adapter tests, sample-app tests, or real-device tests. | Expand unit tests, add adapter fixtures, and test on a physical device before claiming compatibility. |
-| P2 | Reproducibility | CI installs a pinned Gradle version, but the repository has no Gradle Wrapper files. | Add a verified Gradle Wrapper before inviting outside contributors or documenting local build commands. |
-| P2 | Collection mutability | Public data classes accept Kotlin List references; callers can pass mutable lists and mutate them after validation. | Decide whether API models need defensive immutable snapshots before freezing the public API. |
+| P1 | OCR functionality | No OCR engine or language data is integrated. | Open. Compare candidates on a repeatable Japanese screenshot benchmark before selection. |
+| P1 | API lifecycle | Recognition is blocking; cancellation is not in the first API revision. | Open. Keep continuous-frame processing out of scope until cancellation and lifecycle semantics are designed and tested. |
+| P1 | Bitmap ownership | Caller-owned Bitmap may be recycled or reconfigured during recognition. | Partially mitigated. `OcrInput.requireUsable()` detects recycling and dimension changes. It cannot lock the bitmap or detect pixel mutation; caller must keep it unchanged and alive for the whole call. |
+| P1 | Licensing strategy | Original source is GPL-3.0, while the project is intended to be reusable by other Android applications. GPL linking/distribution implications may be incompatible with some proprietary consumers. | Open. Decide GPL-vs-LGPL-vs-permissive strategy before v1. Do not silently change the license. |
+| P2 | Coordinate transforms | Results promise original-image coordinates, but no preprocessing/rotation/crop transform utility exists yet. | Open. Add tested forward/inverse transforms before introducing crop, resize, rotation, or deskewing in an adapter. |
+| P2 | Japanese layout | Result model does not represent writing direction, columns, ruby/furigana, or reading order. | Open. Add metadata only after representative horizontal and vertical screenshot tests establish requirements. |
+| P2 | API errors | No typed error model for unsupported formats, missing models, initialization failure, or native runtime failure. | Open. Design stable failures before shipping an engine adapter. |
+| P2 | Concurrency | Engine interface does not define thread safety. | Contract documented: one call at a time per instance unless adapter documents otherwise; add adapter lifecycle tests. |
+| P2 | Tests | Tests cover model invariants, but no Android instrumentation, adapter, sample-app, or physical-device tests exist. | Open. Add instrumentation tests and run on a real device before claiming compatibility. |
+| P2 | Reproducibility | CI installs pinned Gradle 9.6.0 directly; repository has no checked-in Gradle Wrapper. | Open. Add a verified wrapper (scripts, JAR, properties, and checksum validation) before inviting outside contributors. |
+| P2 | Collection mutability | Read-only Kotlin `List` can still be backed by a mutable list supplied by a caller. | Mitigated in `OcrOptions` and `OcrResult`: constructor inputs are defensively copied and exposed through unmodifiable snapshots. Add equivalent protection to future collection properties. |
+| P2 | API compatibility checks | Common Kotlin Binary Compatibility Validator (BCV) does not currently register Android library tasks with AGP 9 built-in Kotlin. Kotlin's built-in `abiValidation` DSL is also unavailable through the AGP 9 Android library Kotlin extension in the reported setup. | Open tooling gap. Do not add BCV and assume it works: issue #312 documents the missing tasks. Re-evaluate API validation tooling when AGP/Kotlin support changes; meanwhile keep API changes deliberate and test consumer compilation. |
 | P2 | Repository status | The GitHub repository is currently private. | Keep private until the maintainer explicitly chooses to publish it; do not change visibility automatically. |
-| P3 | Documentation | Early planning text did not accurately describe the current code/build status. | Keep README, architecture, roadmap, and this audit synchronized. |
+| P3 | Provisional API ergonomics | `OcrOptions` and `OcrResult` were changed from data classes to regular classes to guarantee defensive snapshots. This removes generated `copy`, `componentN`, and data-class equality behavior. | Intentional while API is pre-v1. Decide final equality/copy semantics before declaring the public API stable. |
 
 ## Engine-specific risks to test (not yet defects in current code)
 
@@ -51,11 +52,11 @@ Before approving a wrapper/model combination, record exact versions/commits, ABI
 
 ### Memory and throughput
 
-A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and native copies. Preprocessing can multiply peak memory. Any future frame pipeline must use bounded work, avoid unbounded queues, and measure memory/thermal behavior on low- and mid-range devices.
+A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and native copies. Preprocessing can multiply peak memory. Android guidance warns that parallel bitmap decoding and high-frequency frame loops can cause native-heap spikes. Any future frame pipeline must bound concurrency and queues, reuse buffers where safe, and measure memory/thermal behavior on low- and mid-range devices.
 
 ## Required acceptance gates before v1
 
-1. Build and test on CI with a checked-in Gradle Wrapper.
+1. Build and test on CI with a checked-in Gradle Wrapper and wrapper checksum validation.
 2. Publish a minimal sample app that consumes the library as a project dependency.
 3. Define typed errors, cancellation, thread-safety, bitmap ownership, and engine close semantics.
 4. Add coordinate-transform tests covering crop, scale, rotation, and inverse mapping.
@@ -64,12 +65,16 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 7. Verify engine, wrapper, native runtime, and every model/data license independently.
 8. Test at least one physical Android device plus supported emulator/ABI configurations.
 9. Document known failures and supported writing directions; do not promise perfect OCR.
+10. Establish a reliable public API compatibility check once compatible tooling exists for AGP 9 built-in Kotlin.
 
 ## Research references
 
 - [Android Gradle Plugin 9 built-in Kotlin migration](https://developer.android.com/build/migrate-to-built-in-kotlin)
 - [Android Gradle Plugin and Gradle compatibility](https://developer.android.com/build/releases/about-agp)
-- [Android bitmap memory guidance](https://developer.android.com/develop/ui/views/graphics)
+- [Kotlin API predictability: avoid mutable state](https://kotlinlang.org/docs/api-guidelines-predictability.html)
+- [Kotlin binary compatibility guidelines](https://kotlinlang.org/docs/api-guidelines-backward-compatibility.html)
+- [BCV issue #312: Android library tasks missing with AGP 9 built-in Kotlin](https://github.com/Kotlin/binary-compatibility-validator/issues/312)
+- [Android bitmap memory guidance](https://developer.android.com/topic/performance/memory/guide/bitmaps)
 - [Tesseract user manual and license](https://tesseract-ocr.github.io/tessdoc/)
 - [Tesseract: improving OCR quality](https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html)
 - [Tesseract model repository](https://github.com/tesseract-ocr/tessdata_fast)
@@ -79,4 +84,4 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 
 ## Current code changes from this audit
 
-The current model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. The input and engine contracts state bitmap ownership, single-instance concurrency expectations, maximum region count, and the lack of cancellation. External adapters can call the public bitmap-liveness check. These changes still require the newest CI run to pass.
+The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` now use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and the lack of cancellation. The newest API-hardening commits still require their own completed CI runs.
