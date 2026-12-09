@@ -7,10 +7,11 @@ This is a preventive engineering audit, not a claim that the library is producti
 
 ## Executive status
 
-- The Android library project builds on GitHub Actions; the latest completed run before the current API hardening passed.
+- The Android library project builds on GitHub Actions; the last completed run before the current expanded CI changes passed.
 - The current code is an API skeleton and validated data-model prototype; it does not perform OCR.
 - No OCR engine, Japanese model, native runtime, or sample consumer app is integrated.
-- CI currently runs local JVM unit tests and assembles the Android library; it does not run instrumentation tests on an emulator or physical device.
+- CI now runs the Gradle `check` lifecycle and debug/release assembly; the latest workflow revision is still being validated.
+- CI does not run instrumentation tests on an emulator or physical device.
 - No accuracy, latency, memory, battery, APK-size, or ABI claims are established.
 
 ## Confirmed findings and mitigations
@@ -20,6 +21,7 @@ This is a preventive engineering audit, not a claim that the library is producti
 | P1 | OCR functionality | No OCR engine or language data is integrated. | Open. Compare candidates on a repeatable Japanese screenshot benchmark before selection. |
 | P1 | API lifecycle | Recognition is blocking; cancellation is not in the first API revision. | Open. Keep continuous-frame processing out of scope until cancellation and lifecycle semantics are designed and tested. |
 | P1 | Bitmap ownership | Caller-owned Bitmap may be recycled or reconfigured during recognition. | Partially mitigated. `OcrInput.requireUsable()` detects recycling and dimension changes. It cannot lock the bitmap or detect pixel mutation; caller must keep it unchanged and alive for the whole call. |
+| P1 | Hardware Bitmap | `Bitmap.Config.HARDWARE` pixels cannot be read using `getPixel()`/`getPixels()`; it is GPU-memory-only and immutable. | Open adapter requirement. A CPU OCR adapter must explicitly copy/convert it to a software bitmap or reject it with a typed error. Include this in engine tests and memory benchmarks. |
 | P1 | Licensing strategy | Original source is GPL-3.0, while the project is intended to be reusable by other Android applications. GPL linking/distribution implications may be incompatible with some proprietary consumers. | Open. Decide GPL-vs-LGPL-vs-permissive strategy before v1. Do not silently change the license. |
 | P2 | Coordinate transforms | Results promise original-image coordinates, but no preprocessing/rotation/crop transform utility exists yet. | Open. Add tested forward/inverse transforms before introducing crop, resize, rotation, or deskewing in an adapter. |
 | P2 | Japanese layout | Result model does not represent writing direction, columns, ruby/furigana, or reading order. | Open. Add metadata only after representative horizontal and vertical screenshot tests establish requirements. |
@@ -29,6 +31,7 @@ This is a preventive engineering audit, not a claim that the library is producti
 | P2 | Reproducibility | CI installs pinned Gradle 9.6.0 directly; repository has no checked-in Gradle Wrapper. | Open. Add a verified wrapper (scripts, JAR, properties, and checksum validation) before inviting outside contributors. |
 | P2 | Collection mutability | Read-only Kotlin `List` can still be backed by a mutable list supplied by a caller. | Mitigated in `OcrOptions` and `OcrResult`: constructor inputs are defensively copied and exposed through unmodifiable snapshots. Add equivalent protection to future collection properties. |
 | P2 | API compatibility checks | Common Kotlin Binary Compatibility Validator (BCV) does not currently register Android library tasks with AGP 9 built-in Kotlin. Kotlin's built-in `abiValidation` DSL is also unavailable through the AGP 9 Android library Kotlin extension in the reported setup. | Open tooling gap. Do not add BCV and assume it works: issue #312 documents the missing tasks. Re-evaluate API validation tooling when AGP/Kotlin support changes; meanwhile keep API changes deliberate and test consumer compilation. |
+| P2 | Consumer compile SDK | AGP 9 may require library consumers to use the same or higher compile SDK unless AAR metadata sets a lower minimum. | Mitigated in Gradle config: `aarMetadata.minCompileSdk = 23`, because the current public API only references platform APIs available below API 23. Revisit if future code/resources require newer platform APIs. |
 | P2 | Repository status | The GitHub repository is currently private. | Keep private until the maintainer explicitly chooses to publish it; do not change visibility automatically. |
 | P3 | Provisional API ergonomics | `OcrOptions` and `OcrResult` were changed from data classes to regular classes to guarantee defensive snapshots. This removes generated `copy`, `componentN`, and data-class equality behavior. | Intentional while API is pre-v1. Decide final equality/copy semantics before declaring the public API stable. |
 
@@ -52,7 +55,7 @@ Before approving a wrapper/model combination, record exact versions/commits, ABI
 
 ### Memory and throughput
 
-A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and native copies. Preprocessing can multiply peak memory. Android guidance warns that parallel bitmap decoding and high-frequency frame loops can cause native-heap spikes. Any future frame pipeline must bound concurrency and queues, reuse buffers where safe, and measure memory/thermal behavior on low- and mid-range devices.
+A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and native copies. Hardware bitmaps avoid application/native pixel heap but require explicit handling for CPU OCR. Android guidance warns that parallel bitmap decoding and high-frequency frame loops can cause native-heap spikes. Any future frame pipeline must bound concurrency and queues, reuse buffers where safe, and measure memory/thermal behavior on low- and mid-range devices.
 
 ## Required acceptance gates before v1
 
@@ -74,6 +77,8 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 - [Kotlin API predictability: avoid mutable state](https://kotlinlang.org/docs/api-guidelines-predictability.html)
 - [Kotlin binary compatibility guidelines](https://kotlinlang.org/docs/api-guidelines-backward-compatibility.html)
 - [BCV issue #312: Android library tasks missing with AGP 9 built-in Kotlin](https://github.com/Kotlin/binary-compatibility-validator/issues/312)
+- [Android Bitmap API: hardware pixels cannot be read with getPixels](https://developer.android.com/reference/android/graphics/Bitmap)
+- [Android AAR minCompileSdk metadata](https://developer.android.com/build/publish-library/prep-lib-release)
 - [Android bitmap memory guidance](https://developer.android.com/topic/performance/memory/guide/bitmaps)
 - [Tesseract user manual and license](https://tesseract-ocr.github.io/tessdoc/)
 - [Tesseract: improving OCR quality](https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html)
@@ -84,4 +89,4 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 
 ## Current code changes from this audit
 
-The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` now use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and the lack of cancellation. The newest API-hardening commits still require their own completed CI runs.
+The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. AAR metadata now declares consumer `minCompileSdk = 23`. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and the lack of cancellation. The expanded CI and latest API-hardening commits still require their newest run to pass.
