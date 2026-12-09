@@ -10,11 +10,11 @@ The repository currently contains an Android library module and an initial Kotli
 - `OcrInput` wraps a caller-owned Android `Bitmap`.
 - `TextBounds` represents a non-empty rectangle in original-image pixel coordinates, with exclusive right/bottom edges.
 - `TextRegion` represents recognized text, bounds, and optional confidence/language metadata.
-- `OcrOptions` contains shared language hints and a maximum region count.
-- `OcrResult` contains image dimensions, regions, engine identifier, and optional processing time.
+- `OcrOptions` contains shared language hints and a maximum region count. Language tags are defensively copied and exposed as an unmodifiable snapshot.
+- `OcrResult` contains image dimensions, regions, engine identifier, and optional processing time. Regions are defensively copied and exposed as an unmodifiable snapshot.
 - `OcrEngine` is a blocking adapter interface.
 
-No OCR engine, model, native runtime, preprocessing pipeline, or cancellation mechanism is integrated. The API is still provisional and must not be treated as a stable v1 contract.
+No OCR engine, model, native runtime, preprocessing pipeline, or cancellation mechanism is integrated. The API is still provisional and must not be treated as a stable v1 contract. `OcrOptions` and `OcrResult` are regular classes (not data classes) so they can enforce defensive collection snapshots; their final equality/copy semantics remain an API design decision.
 
 ## Processing pipeline
 
@@ -43,6 +43,7 @@ Coordinates must not silently mix screen pixels, bitmap pixels, and normalized c
 Application-facing code must not depend directly on a specific OCR vendor's classes. Engine-specific code belongs behind adapters. This allows the project to compare engines and replace one without breaking consumers.
 
 Each adapter must:
+- call `OcrInput.requireUsable()` before reading pixels;
 - return the original input dimensions;
 - map every box to original-image coordinates;
 - honor `OcrOptions.maxRegions`;
@@ -55,6 +56,7 @@ Each adapter must:
 
 - Recognition is blocking in the current API; callers must execute it off the Android main thread.
 - Callers retain Bitmap ownership and must not mutate/recycle it until recognition returns.
+- `OcrInput.requireUsable()` detects recycling and dimension changes, but cannot lock the bitmap or detect pixel mutations.
 - Unless an adapter documents thread safety, one engine instance must not be used concurrently or closed during recognition.
 - Cancellation is not yet supported; continuous frame processing is blocked until it is designed.
 - Image dimensions and memory use must be bounded by adapters.
@@ -83,6 +85,8 @@ Core OCR processing is local. The library must not upload images or recognized t
 - Kotlin is compiled through AGP 9 built-in Kotlin support; do not add the legacy `org.jetbrains.kotlin.android` plugin.
 
 The CI workflow currently installs Gradle rather than using a checked-in Gradle Wrapper. Add a verified wrapper before documenting a reproducible local build for contributors.
+
+API compatibility validation has a tooling gap: the standard Kotlin Binary Compatibility Validator currently does not register Android library API tasks for AGP 9 built-in Kotlin (see [issue #312](https://github.com/Kotlin/binary-compatibility-validator/issues/312)). Do not add it and assume coverage exists. Re-evaluate compatible tooling before the API is declared stable.
 
 ## References
 
