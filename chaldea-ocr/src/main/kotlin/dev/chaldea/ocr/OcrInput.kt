@@ -5,17 +5,28 @@ import android.graphics.Bitmap
 /**
  * An image supplied to an OCR engine.
  *
- * The bitmap is treated as read-only by Chaldea OCR. The caller retains ownership
- * and is responsible for its lifecycle.
+ * Chaldea OCR does not take ownership of the bitmap and does not recycle it.
+ * The caller must not mutate or recycle the bitmap until [OcrEngine.recognize]
+ * has returned. This avoids an implicit full-size bitmap copy and its memory cost.
  */
-data class OcrInput(
+class OcrInput(
     val bitmap: Bitmap,
 ) {
-    val width: Int get() = bitmap.width
-    val height: Int get() = bitmap.height
+    val width: Int
+    val height: Int
 
     init {
         require(!bitmap.isRecycled) { "OCR input bitmap has already been recycled." }
-        require(bitmap.width > 0 && bitmap.height > 0) { "OCR input dimensions must be positive." }
+        width = bitmap.width
+        height = bitmap.height
+        require(width > 0 && height > 0) { "OCR input dimensions must be positive." }
+    }
+
+    /**
+     * Call immediately before reading pixels. A caller can recycle a Bitmap after
+     * constructing OcrInput, so constructor validation alone is not sufficient.
+     */
+    internal fun requireUsable() {
+        check(!bitmap.isRecycled) { "OCR input bitmap was recycled before recognition completed." }
     }
 }
