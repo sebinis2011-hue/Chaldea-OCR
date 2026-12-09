@@ -43,11 +43,28 @@ jobs:
       - name: Run checks and build debug/release libraries
         run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease
 
+      # Make /dev/kvm usable when the runner exposes hardware virtualization.
+      # The emulator step below also opts into the emulator's supported TCG
+      # fallback for runners where KVM is unavailable.
+      - name: Enable KVM group permissions
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            ls -l /dev/kvm
+          else
+            echo "KVM device is unavailable; emulator will use TCG software emulation."
+          fi
+
       - name: Run Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           disable-animations: true
+          emulator-boot-timeout: 900
           script: ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest
