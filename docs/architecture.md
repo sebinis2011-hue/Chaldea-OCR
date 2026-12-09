@@ -16,7 +16,6 @@ The repository currently contains an Android library module and an initial Kotli
 - `ImageTransform` maps OCR bounds between processed and original image coordinate spaces.
 - `OcrInput.acquireCpuBitmap` borrows software bitmaps and safely copies hardware-backed bitmaps into a scoped CPU-readable lease.
 - `OcrResult` contains image dimensions, regions, engine identifier, and optional processing time. Regions are defensively copied and exposed as an unmodifiable snapshot.
-- `OcrEngine` is a blocking adapter interface.
 
 No OCR engine, language model, native runtime, or preprocessing pipeline is integrated. Cancellation is represented in the provisional API contract, but no engine adapter exists yet to validate cooperative cancellation end to end. The API is still provisional and must not be treated as a stable v1 contract. `OcrOptions` and `OcrResult` are regular classes (not data classes) so they can enforce defensive collection snapshots; their final equality/copy semantics remain an API design decision.
 
