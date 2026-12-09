@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -43,3 +43,12 @@ jobs:
 
       - name: Run checks and build debug/release libraries
         run: gradle --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease
+
+      - name: Run Android instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: gradle --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest
