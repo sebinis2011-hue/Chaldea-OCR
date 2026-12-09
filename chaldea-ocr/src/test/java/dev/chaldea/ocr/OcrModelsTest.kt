@@ -65,6 +65,28 @@ class OcrModelsTest {
     }
 
     @Test
+    fun writingDirectionCanBeSelectedForJapaneseGameText() {
+        assertEquals(
+            OcrWritingDirection.AUTO,
+            OcrOptions().writingDirection,
+        )
+        assertEquals(
+            OcrWritingDirection.VERTICAL,
+            OcrOptions(
+                languageTags = listOf(OcrLanguageTags.JAPANESE),
+                writingDirection = OcrWritingDirection.VERTICAL,
+            ).writingDirection,
+        )
+        assertEquals(
+            OcrWritingDirection.HORIZONTAL,
+            OcrOptions(
+                languageTags = listOf(OcrLanguageTags.ENGLISH),
+                writingDirection = OcrWritingDirection.HORIZONTAL,
+            ).writingDirection,
+        )
+    }
+
+    @Test
     fun languageHintsRejectMalformedTags() {
         assertThrows(IllegalArgumentException::class.java) {
             OcrOptions(languageTags = listOf("not a language tag"))
