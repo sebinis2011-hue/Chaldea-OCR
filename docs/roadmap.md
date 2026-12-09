@@ -1,15 +1,17 @@
 # Roadmap
 
-This roadmap is provisional. Each stage is complete only when its acceptance criteria and tests pass.
+This roadmap is provisional. A stage is complete only when its acceptance criteria and tests pass.
 
 ## Stage 0 — Foundation
 
 - [x] Create independent repository.
 - [x] Record offline-first goals and initial architecture.
 - [x] Define initial roadmap and contribution expectations.
-- [ ] Confirm repository visibility and publish project license.
-- [ ] Choose Android/Kotlin and Gradle baseline.
-- [ ] Add minimal build and CI validation.
+- [x] Include GPL-3.0 license text in the repository.
+- [x] Choose Android/Kotlin and Gradle baseline.
+- [x] Add minimal Android library module and CI validation.
+- [ ] Add a checked-in Gradle Wrapper and verify local contributor build.
+- [ ] Resolve repository visibility and downstream library-license strategy.
 
 **Exit criteria:** clean project structure and a reproducible baseline build.
 
@@ -25,9 +27,12 @@ This roadmap is provisional. Each stage is complete only when its acceptance cri
 
 ## Stage 2 — Stable library API
 
-- [ ] Define input, result, region, options, and error types.
-- [ ] Return bounding boxes in original-image coordinates.
-- [ ] Add cancellation and lifecycle handling.
+- [x] Define initial input, result, region, options, and engine types (provisional).
+- [x] Define original-image coordinate contract.
+- [x] Add initial model validation tests.
+- [ ] Define typed errors and cancellation.
+- [ ] Finalize Bitmap ownership and engine concurrency/lifecycle behavior.
+- [ ] Add coordinate transform utilities and regression tests.
 - [ ] Add unit and instrumentation tests.
 - [ ] Document a minimal consumer integration.
 
@@ -36,6 +41,7 @@ This roadmap is provisional. Each stage is complete only when its acceptance cri
 ## Stage 3 — Japanese game text
 
 - [ ] Build a representative test corpus with permission-safe screenshots.
+- [ ] Include horizontal and vertical Japanese fixtures.
 - [ ] Measure small-font and dialogue recognition.
 - [ ] Evaluate preprocessing options.
 - [ ] Add configurable region grouping and text ordering.
@@ -45,7 +51,7 @@ This roadmap is provisional. Each stage is complete only when its acceptance cri
 
 ## Stage 4 — Continuous frame processing
 
-- [ ] Add bounded frame scheduling.
+- [ ] Add cancellable, bounded frame scheduling.
 - [ ] Avoid processing duplicate or unchanged frames unnecessarily.
 - [ ] Stabilize region identities across frames.
 - [ ] Measure battery, thermal behavior, and memory on real devices.
