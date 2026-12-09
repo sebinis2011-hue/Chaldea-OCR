@@ -1,7 +1,7 @@
 # Preflight audit — current repository
 
 Date: 2026-12-09  
-Scope: current `main` branch before selecting or integrating an OCR engine.
+Scope: current feature branch before selecting or integrating an OCR engine.
 
 This is a preventive engineering audit, not a claim that the library is production-ready. Findings are separated into confirmed repository gaps, mitigated issues, and risks that require an engine or device experiment.
 
