@@ -11,9 +11,9 @@ This is a preventive engineering audit, not a claim that the library is producti
 - The current code is an API skeleton and validated data-model prototype; it does not perform OCR.
 - The current feature branch adds BCP-47 language hints for Japanese and English, writing-direction hints, typed errors, cooperative cancellation, affine coordinate transforms, and scoped CPU Bitmap access.
 - Initial Android instrumentation tests cover Bitmap recycling, dimension changes, hardware Bitmap conversion, and cancellation mapping; their CI result is pending.
-- No OCR engine, Japanese model, native runtime, or sample consumer app is integrated.
+- No OCR engine, Japanese or English model, native runtime, or sample consumer app is integrated.
 - CI now runs the Gradle `check` lifecycle and debug/release assembly; the latest workflow revision is still being validated.
-- CI does not run instrumentation tests on an emulator or physical device.
+- The feature-branch CI workflow is configured to run Android instrumentation tests on an API 35 emulator; the result is pending. Physical-device validation remains outstanding.
 - No accuracy, latency, memory, battery, APK-size, or ABI claims are established.
 
 ## Confirmed findings and mitigations
@@ -99,4 +99,4 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 
 ## Current code changes from this audit
 
-The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. AAR metadata now declares consumer `minCompileSdk = 23`. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and the lack of cancellation. The expanded CI and latest API-hardening commits still require their newest run to pass.
+The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. AAR metadata now declares consumer `minCompileSdk = 23`. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and cooperative cancellation. The feature-branch CI run must pass before these additions are considered validated.
