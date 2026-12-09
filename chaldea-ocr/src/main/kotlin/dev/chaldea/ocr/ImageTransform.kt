@@ -25,7 +25,7 @@ data class ImageTransform(
     val ty: Double,
 ) {
     init {
-        require(listOf(a, b, c, d, tx, ty).all(Double::isFinite)) {
+        require(listOf(a, b, c, d, tx, ty).all { it.isFinite() }) {
             "Transform coefficients must be finite."
         }
         require(kotlin.math.abs(a * d - b * c) > 1e-12) {
