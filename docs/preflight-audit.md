@@ -30,7 +30,7 @@ This is a preventive engineering audit, not a claim that the library is producti
 | P2 | API errors | Typed OcrErrorCode/OcrException categories now exist. | Implemented provisionally. Ensure adapters map native failures consistently and never leak raw engine exceptions as the public contract. |
 | P2 | Concurrency | Engine interface does not define thread safety. | Contract documented: one call at a time per instance unless adapter documents otherwise; add adapter lifecycle tests. |
 | P2 | Tests | Model tests and initial Android instrumentation tests now exist on the feature branch. | Pending CI validation. Adapter, sample-app, and physical-device tests remain open. |
-| P2 | Reproducibility | CI installs pinned Gradle 9.6.0 directly; repository has no checked-in Gradle Wrapper. | Open. Add a verified wrapper (scripts, JAR, properties, and checksum validation) before inviting outside contributors. |
+| P2 | Reproducibility | The feature branch now includes Gradle Wrapper scripts/JAR and pins the Gradle 9.6.0 distribution SHA-256. | Implemented provisionally. CI validates the Wrapper JAR through `gradle/actions/setup-gradle@v4` and invokes builds through `./gradlew`; the first complete build and emulator run after correcting the distribution URL are pending. A clean local contributor build is still required. |
 | P2 | Collection mutability | Read-only Kotlin `List` can still be backed by a mutable list supplied by a caller. | Mitigated in `OcrOptions` and `OcrResult`: constructor inputs are defensively copied and exposed through unmodifiable snapshots. Add equivalent protection to future collection properties. |
 | P2 | API compatibility checks | Common Kotlin Binary Compatibility Validator (BCV) does not currently register Android library tasks with AGP 9 built-in Kotlin. Kotlin's built-in `abiValidation` DSL is also unavailable through the AGP 9 Android library Kotlin extension in the reported setup. | Open tooling gap. Do not add BCV and assume it works: issue #312 documents the missing tasks. Re-evaluate API validation tooling when AGP/Kotlin support changes; meanwhile keep API changes deliberate and test consumer compilation. |
 | P2 | Consumer compile SDK | AGP 9 may require library consumers to use the same or higher compile SDK unless AAR metadata sets a lower minimum. | Mitigated in Gradle config: `aarMetadata.minCompileSdk = 23`, because the current public API only references platform APIs available below API 23. Revisit if future code/resources require newer platform APIs. |
@@ -69,7 +69,7 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 
 ## Required acceptance gates before v1
 
-1. Build and test on CI with a checked-in Gradle Wrapper and wrapper checksum validation.
+1. Complete CI build and Android instrumentation tests using the checked-in Gradle Wrapper, then verify a clean local contributor build.
 2. Publish a minimal sample app that consumes the library as a project dependency.
 3. Define typed errors, cancellation, thread-safety, bitmap ownership, and engine close semantics.
 4. Add coordinate-transform tests covering crop, scale, rotation, and inverse mapping.
@@ -99,4 +99,4 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 
 ## Current code changes from this audit
 
-The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. AAR metadata now declares consumer `minCompileSdk = 23`. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and cooperative cancellation. The feature-branch CI run must pass before these additions are considered validated.
+The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. AAR metadata now declares consumer `minCompileSdk = 23`. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and cooperative cancellation. The feature-branch CI run must pass before these additions are considered validated. The checked-in Wrapper distribution URL was corrected in commit `c915d943`; its follow-up CI run and the subsequent documentation updates are pending.
