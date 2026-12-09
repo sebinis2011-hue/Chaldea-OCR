@@ -87,6 +87,7 @@ class TesseractOcrEngine(
         } catch (error: IllegalStateException) {
             throw OcrException(OcrErrorCode.INVALID_INPUT, "Tesseract could not use the supplied image.", error)
         } catch (error: RuntimeException) {
+            throwIfOcrCancelled(cancellationSignal)
             throw OcrException(OcrErrorCode.RECOGNITION_FAILED, "Tesseract recognition failed.", error)
         }
     }
