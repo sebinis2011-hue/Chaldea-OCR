@@ -47,6 +47,19 @@ Example layout:
 
 Select one language profile per call. The experimental adapter intentionally rejects multiple simultaneous language tags; automatic JP/NA language detection is not implemented yet.
 
+Example host-app setup (run recognition on a worker thread):
+
+```kotlin
+val jpEngine = TesseractOcrEngine(File(context.filesDir, "tessdata"), defaultLanguageTag = "ja")
+val naEngine = TesseractOcrEngine(File(context.filesDir, "tessdata"), defaultLanguageTag = "en")
+
+val jpResult = jpEngine.recognize(input, OcrOptions(languageTags = listOf("ja")))
+val naResult = naEngine.recognize(input, OcrOptions(languageTags = listOf("en")))
+```
+
+Do not keep both engine instances initialized simultaneously on memory-constrained devices; close the inactive engine. A single instance can switch profiles on demand, at the cost of reinitializing the model.
+
+
 ## Dependency and license review
 
 Tesseract4Android's wrapper and Tesseract OCR are Apache-2.0. Its release also includes Leptonica 1.85.0, libjpeg v9f, and libpng 1.6.48. Leptonica is BSD-2-Clause; libjpeg and libpng carry their own notices. The final redistribution review must inspect the exact source notices and native AAR contents before any bundled release.
