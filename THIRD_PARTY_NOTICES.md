@@ -6,20 +6,31 @@ This file tracks code, native libraries, models, and other third-party materials
 
 | Component | Version | License | Status / notes |
 |---|---:|---|---|
-| Tesseract4Android | 4.9.0 | Apache-2.0 | Experimental Gradle dependency; wrapper |
+| Tesseract4Android | 4.9.0 | Apache-2.0 | Experimental Gradle dependency; Android wrapper |
 | Tesseract OCR | 5.5.1 | Apache-2.0 | Native OCR engine bundled by the wrapper |
 | Leptonica | 1.85.0 | BSD-2-Clause | Native image processing dependency |
-| libjpeg | 9f | IJG notice | Native image codec; verify exact bundled notice |
-| libpng | 1.6.48 | libpng/zlib | Native image codec; verify exact bundled notice |
-| tessdata_fast `eng` | Not pinned | Apache-2.0 | Not bundled; host app supplies model |
-| tessdata_fast `jpn` | Not pinned | Apache-2.0 | Not bundled; host app supplies model |
-| tessdata_fast `jpn_vert` | Not pinned | Apache-2.0 | Optional evaluation model; not bundled |
+| libjpeg | 9f | IJG notice | Native image codec; verify exact bundled notice before binary distribution |
+| libpng | 1.6.48 | libpng/zlib | Native image codec; verify exact bundled notice before binary distribution |
+| tessdata_fast eng | Commit 87416418657359cb625c412a48b6e1d6d41c29bd | Apache-2.0 | CI-only smoke-test fixture; not bundled in the library |
+| tessdata_fast jpn | Commit 87416418657359cb625c412a48b6e1d6d41c29bd | Apache-2.0 | CI-only smoke-test fixture; not bundled in the library |
+| tessdata_fast jpn_vert | Not pinned | Apache-2.0 | Not currently used; vertical Japanese model evaluation remains future work |
+
+### CI model integrity
+
+The workflow downloads the English and Japanese smoke-test models from the same immutable tessdata_fast commit and verifies their SHA-256 before running Android instrumentation tests:
+
+| File | SHA-256 |
+|---|---|
+| eng.traineddata | 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 |
+| jpn.traineddata | 1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d |
+
+These files are downloaded into the Android test assets directory at CI runtime and are ignored by Git. They are not shipped in the library artifact. A consuming application must provide the required traineddata files in its private tessdata directory.
 
 Upstream references:
 - https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0
 - https://github.com/tesseract-ocr/tesseract
-- https://github.com/DanBloomberg/leptonica
-- https://github.com/tesseract-ocr/tessdata_fast
+- https://github.com/tesseract-ocr/leptonica
+- https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd
 
 ## Redistribution gate
 
