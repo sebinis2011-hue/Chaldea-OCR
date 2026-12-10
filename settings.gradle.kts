@@ -15,6 +15,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Runtime libraries are resolved here; pluginManagement repositories do not apply.
+        maven {
+            url = uri("https://jitpack.io")
+        }
     }
 }
 
