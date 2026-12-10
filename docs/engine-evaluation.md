@@ -13,7 +13,7 @@ The public API uses BCP-47 tags and `OcrWritingDirection`. It does not expose Te
 
 ## Experimental Android adapter
 
-- Wrapper: Tesseract4Android `4.9.0`, pinned as `cz.adaptech.tesseract4android:tesseract4android:4.9.0`.
+- Wrapper: Tesseract4Android `4.9.0`, pinned as `cz.adaptech.tesseract4android:tesseract4android:4.9.0`; upstream publishes this artifact through JitPack, so the repository is explicitly configured in `settings.gradle.kts`.
 - Native OCR: Tesseract `5.5.1`.
 - Variant: Standard single-threaded build, not OpenMP.
 - Wrapper minimum Android version: API 21; Chaldea-OCR remains API 23.
