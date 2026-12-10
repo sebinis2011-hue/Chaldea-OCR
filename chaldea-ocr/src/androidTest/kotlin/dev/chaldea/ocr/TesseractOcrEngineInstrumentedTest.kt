@@ -123,7 +123,7 @@ class TesseractOcrEngineInstrumentedTest {
         listOf("eng", "jpn").forEach { language ->
             val target = File(tessdata, "$language.traineddata")
             instrumentation.context.assets.open("tessdata/$language.traineddata").use { input ->
-                target.outputStream().use(input::copyTo)
+                target.outputStream().use { output -> input.copyTo(output) }
             }
         }
         return tessdata
