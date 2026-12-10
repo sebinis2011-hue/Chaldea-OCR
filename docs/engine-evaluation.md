@@ -36,6 +36,17 @@ The official tessdata_fast repository is Apache-2.0. The upstream project notes 
 
 Models are deliberately not bundled and are not downloaded by the adapter. The host app must place the selected files in an app-private directory named `tessdata`. The adapter checks for a non-empty model file and reports `MISSING_LANGUAGE_DATA` when absent.
 
+### Reproducible CI smoke-test fixtures
+
+The Android instrumentation workflow downloads only the two models needed for the recognition smoke tests from the immutable `tessdata_fast` commit `87416418657359cb625c412a48b6e1d6d41c29bd`. It verifies SHA-256 before the test APK is built. The downloaded files live only in the CI workspace and are excluded from Git; they are not packaged in the library AAR.
+
+| Model | SHA-256 |
+|---|---|
+| `eng.traineddata` | `0262c78efd68afcab75d67380f928629635917d2cb1d3526b450ce03c46604ea` |
+| `jpn.traineddata` | `7be98926609cf2ff4217435bd53634eecac897071cea2842501c4a2c888aca59` |
+
+The tests render controlled English and Japanese text into Android bitmaps, run the actual native engine, and assert recognized text plus valid word bounds. This is a runtime smoke test, not a representative FGO screenshot accuracy benchmark.
+
 Example layout:
 
 ```text
