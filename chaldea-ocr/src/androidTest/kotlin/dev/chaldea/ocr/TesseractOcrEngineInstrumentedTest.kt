@@ -70,6 +70,53 @@ class TesseractOcrEngineInstrumentedTest {
     }
 
     @Test
+    fun oneEngineCanSwitchBetweenEnglishAndJapaneseModels() {
+        val root = modelDirectory()
+        val engine = TesseractOcrEngine(root, defaultLanguageTag = "en")
+        val englishBitmap = textBitmap("HELLO WORLD")
+        val japaneseBitmap = textBitmap("こんにちは世界")
+
+        try {
+            val english = engine.recognize(
+                OcrInput(englishBitmap),
+                OcrOptions(languageTags = listOf("en"), writingDirection = OcrWritingDirection.HORIZONTAL),
+            )
+            val japanese = engine.recognize(
+                OcrInput(japaneseBitmap),
+                OcrOptions(languageTags = listOf("ja"), writingDirection = OcrWritingDirection.HORIZONTAL),
+            )
+            val englishText = english.regions.joinToString("") { it.text }.filterNot(Char::isWhitespace).uppercase()
+            val japaneseText = japanese.regions.joinToString("") { it.text }.filterNot(Char::isWhitespace)
+            assertTrue("Expected English recognition after model switch, got: $englishText", englishText.contains("HELLO"))
+            assertTrue("Expected Japanese recognition after model switch, got: $japaneseText", japaneseText.contains("こんにちは") || japaneseText.contains("世界"))
+        } finally {
+            engine.close()
+            englishBitmap.recycle()
+            japaneseBitmap.recycle()
+            root.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun alreadyCancelledSignalReturnsTypedCancellationFailure() {
+        val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ocr-cancelled")
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val engine = TesseractOcrEngine(File(root, "tessdata"))
+        val cancellationSignal = CancellationSignal().apply { cancel() }
+
+        try {
+            val error = assertThrows(OcrException::class.java) {
+                engine.recognize(OcrInput(bitmap), cancellationSignal = cancellationSignal)
+            }
+            assertEquals(OcrErrorCode.CANCELLED, error.code)
+        } finally {
+            engine.close()
+            bitmap.recycle()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun missingSelectedModelReturnsTypedFailureBeforeNativeInitialization() {
         val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ocr-no-model")
         val tessdata = File(root, "tessdata")
