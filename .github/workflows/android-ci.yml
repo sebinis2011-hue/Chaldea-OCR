@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feature/foundation-and-multilingual-ocr]
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -37,9 +37,42 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle
+        # setup-gradle v4 validates the checked-in Wrapper JAR automatically.
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.6.0"
 
       - name: Run checks and build debug/release libraries
-        run: gradle --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease
+        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease
+
+      # Make /dev/kvm usable when the runner exposes hardware virtualization.
+      # The emulator step below also opts into the emulator's supported TCG
+      # fallback for runners where KVM is unavailable.
+      - name: Enable KVM group permissions
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            ls -l /dev/kvm
+          else
+            echo "KVM device is unavailable; emulator will use TCG software emulation."
+          fi
+
+      - name: Download and verify OCR smoke-test models
+        run: |
+          mkdir -p chaldea-ocr/src/androidTest/assets/tessdata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata
+          echo "0262c78efd68afcab75d67380f928629635917d2cb1d3526b450ce03c46604ea  chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata" | sha256sum --check
+          echo "7be98926609cf2ff4217435bd53634eecac897071cea2842501c4a2c888aca59  chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata" | sha256sum --check
+
+      - name: Run Android instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest

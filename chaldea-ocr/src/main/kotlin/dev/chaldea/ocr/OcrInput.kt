@@ -1,13 +1,13 @@
 package dev.chaldea.ocr
 
 import android.graphics.Bitmap
+import android.os.Build
 
 /**
  * An image supplied to an OCR engine.
  *
- * Chaldea OCR does not take ownership of the bitmap and does not recycle it.
- * The caller must not mutate or recycle the bitmap until [OcrEngine.recognize]
- * has returned. This avoids an implicit full-size bitmap copy and its memory cost.
+ * Chaldea OCR does not take ownership of the input bitmap and does not recycle it.
+ * The caller must not mutate or recycle the bitmap until recognition returns.
  */
 class OcrInput(
     val bitmap: Bitmap,
@@ -23,15 +23,34 @@ class OcrInput(
     }
 
     /**
-     * Call immediately before reading pixels. This detects recycling and dimension
-     * changes, but does not lock the bitmap or detect pixel mutations.
-     *
-     * The caller must keep the bitmap unchanged and alive for the full recognition call.
+     * Detects recycling and dimension changes. This cannot lock the bitmap or detect
+     * pixel mutations; callers must keep it unchanged and alive during recognition.
      */
     fun requireUsable() {
         check(!bitmap.isRecycled) { "OCR input bitmap was recycled before recognition completed." }
         check(bitmap.width == width && bitmap.height == height) {
             "OCR input bitmap dimensions changed after OcrInput was created."
         }
+    }
+
+    /**
+     * Acquires a CPU-readable bitmap for engines that access pixels on the CPU.
+     *
+     * Software inputs are borrowed without copying. Hardware-backed inputs (API 26+)
+     * are copied to ARGB_8888. Always close the returned lease; it recycles only a
+     * copy created by this method and never recycles the caller-owned input.
+     */
+    fun acquireCpuBitmap(): CpuBitmapLease {
+        requireUsable()
+        val isHardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            bitmap.config == Bitmap.Config.HARDWARE
+        if (!isHardware) return CpuBitmapLease(bitmap, ownsBitmap = false)
+
+        val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            ?: throw OcrException(
+                OcrErrorCode.UNSUPPORTED_IMAGE_FORMAT,
+                "Hardware bitmap could not be copied into CPU-readable memory.",
+            )
+        return CpuBitmapLease(copy, ownsBitmap = true)
     }
 }
