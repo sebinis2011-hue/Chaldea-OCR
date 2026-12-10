@@ -51,23 +51,35 @@ class TesseractOcrEngine(
             val regions = input.acquireCpuBitmap().use { lease ->
                 throwIfOcrCancelled(cancellationSignal)
                 val listener = CancellationSignal.OnCancelListener {
-                    // TessBaseAPI.stop() is intended to interrupt recognition.
-                    // The synchronized engine lock prevents recycle() racing this call.
+                    // Tesseract4Android documents stop() as interrupting getHOCRText(),
+                    // not getUTF8Text(). Keep this callback independent of this monitor:
+                    // recognize() is synchronized while native recognition is running.
                     runCatching { engine.stop() }
                 }
                 cancellationSignal?.setOnCancelListener(listener)
                 try {
+                    // setOnCancelListener invokes the listener immediately if the
+                    // signal was cancelled between the earlier checkpoint and here.
+                    throwIfOcrCancelled(cancellationSignal)
                     engine.setPageSegMode(pageSegmentationMode(options))
                     engine.setImage(lease.bitmap)
                     throwIfOcrCancelled(cancellationSignal)
 
-                    // This call triggers recognition; the iterator exposes word boxes.
-                    val recognizedText = engine.getUTF8Text().orEmpty()
+                    // getHOCRText() triggers recognition through Tesseract's
+                    // interruptible ETEXT_DESC path. The result iterator then supplies
+                    // the structured word text, bounds and confidence.
+                    val hocr = engine.getHOCRText(0)
                     throwIfOcrCancelled(cancellationSignal)
-                    if (recognizedText.isBlank()) {
+                    if (hocr.isNullOrBlank()) {
                         emptyList()
                     } else {
-                        collectWordRegions(engine.getResultIterator(), input.width, input.height, options.maxRegions, cancellationSignal)
+                        collectWordRegions(
+                            engine.getResultIterator(),
+                            input.width,
+                            input.height,
+                            options.maxRegions,
+                            cancellationSignal,
+                        )
                     }
                 } finally {
                     cancellationSignal?.setOnCancelListener(null)
@@ -96,9 +108,10 @@ class TesseractOcrEngine(
     override fun close() {
         if (closed) return
         closed = true
-        api?.recycle()
+        val current = api
         api = null
         loadedModel = null
+        current?.recycle()
     }
 
     private fun checkOpen() {
@@ -139,11 +152,11 @@ class TesseractOcrEngine(
         val initialized = try {
             engine.init(dataParent.absolutePath.trimEnd(File.separatorChar) + File.separator, model, TessBaseAPI.OEM_LSTM_ONLY)
         } catch (error: RuntimeException) {
-            if (existing == null) engine.recycle()
+            discardEngine(engine)
             throw OcrException(OcrErrorCode.ENGINE_INITIALIZATION_FAILED, "Could not initialize Tesseract model '$model'.", error)
         }
         if (!initialized) {
-            if (existing == null) engine.recycle()
+            discardEngine(engine)
             throw OcrException(
                 OcrErrorCode.ENGINE_INITIALIZATION_FAILED,
                 "Tesseract rejected model '$model'. Check model version and tessdata directory.",
@@ -153,6 +166,18 @@ class TesseractOcrEngine(
         api = engine
         loadedModel = model
         return engine
+    }
+
+    /**
+     * A failed Init may leave native state unsuitable for another language switch.
+     * Dispose of it and create a fresh TessBaseAPI on the next request.
+     */
+    private fun discardEngine(engine: TessBaseAPI) {
+        if (api === engine) {
+            api = null
+            loadedModel = null
+        }
+        runCatching { engine.recycle() }
     }
 
     private fun collectWordRegions(
