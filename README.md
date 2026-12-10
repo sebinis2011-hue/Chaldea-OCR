@@ -8,7 +8,9 @@ The library is designed to run locally on the device. A network connection or pa
 
 ## Project status
 
-**Early prototype: Android library module, public API skeleton, data models, unit tests, and CI are present. No OCR engine is integrated yet.** This repository currently builds, but it does not recognize text. API shape, engine choice, supported languages, performance, and licensing are still subject to validation.
+**Experimental Tesseract adapter; not production-ready.** The feature/tesseract-jp-en-poc branch integrates Tesseract4Android 4.9.0 and includes instrumented smoke tests using pinned official tessdata_fast models. The tests exercise synthetic English and Japanese text, word bounds, language switching, missing models, closed-engine behavior, and pre-cancelled requests.
+
+Passing compilation or emulator smoke tests does not establish accuracy on real game screenshots or performance on physical ARM64 devices. The adapter remains experimental until it is benchmarked with representative FGO JP/NA captures and tested on physical Android hardware.
 
 ## Goals
 
@@ -30,17 +32,21 @@ The library is designed to run locally on the device. A network connection or pa
 
 ## Current implementation
 
-- Android library module: `:chaldea-ocr`.
+- Android library module: :chaldea-ocr.
 - Minimum Android SDK: 23.
 - Compile SDK: 36.
 - Java target: 17.
-- Public model/API skeleton: `OcrInput`, `TextBounds`, `TextRegion`, `OcrOptions`, `OcrResult`, and `OcrEngine`.
-- Language hints use BCP-47 tags (`ja`, `en`); Japanese writing direction can be hinted as automatic, horizontal, or vertical.
-- Typed errors, cooperative cancellation, affine coordinate transforms, and scoped CPU-readable Bitmap access are implemented provisionally.
-- Unit tests for model validation.
-- GitHub Actions build, unit-test, and Android emulator instrumentation workflow (new branch CI validation pending).
+- Public model/API: OcrInput, TextBounds, TextRegion, OcrOptions, OcrResult, and OcrEngine.
+- Experimental Tesseract4Android 4.9.0 adapter using Tesseract 5.5.1.
+- Language hints use BCP-47 tags (ja, en) mapped to jpn and eng.
+- Japanese writing direction can be hinted as automatic, horizontal, or vertical; vertical recognition has not yet been validated against a dedicated vertical Japanese model.
+- Word-level text, bounding boxes, and confidence are returned from Tesseract's result iterator.
+- Recognition uses Tesseract4Android's interruptible hOCR recognition path so TessBaseAPI.stop() can interrupt the native recognition operation.
+- Typed errors, cancellation checkpoints, affine coordinate transforms, and scoped CPU-readable Bitmap access are implemented provisionally.
+- Instrumented smoke tests download pinned model fixtures in CI; model files are not committed or bundled in the library.
+- GitHub Actions builds debug/release variants and runs emulator instrumentation tests.
 
-See [the preflight audit](docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
+See the preflight audit (docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
 
 ## Planned architecture
 
@@ -50,21 +56,21 @@ See [the preflight audit](docs/preflight-audit.md) for confirmed gaps, foreseeab
 4. **Post-processing** — text normalization and optional region grouping.
 5. **Result API** — text, recognizer metadata, confidence when provided, and image-space bounding boxes.
 
-The first implementation will favor a small, testable API over a large feature set.
+The first implementation favors a small, testable API over a large feature set.
 
 ## Repository layout
 
-- `docs/architecture.md` — architectural principles and data flow.
-- `docs/roadmap.md` — staged development plan.
-- `docs/preflight-audit.md` — current findings and preventive checks.
-- `docs/engine-evaluation.md` — Japanese/English engine candidates and benchmark gates.
-- `docs/gradle-wrapper.md` — Gradle Wrapper provenance and verification.
-- `CONTRIBUTING.md` — contribution and testing expectations.
-- `THIRD_PARTY_NOTICES.md` — dependency and model license inventory.
+- docs/architecture.md — architectural principles and data flow.
+- docs/roadmap.md — staged development plan.
+- docs/preflight-audit.md — current findings and preventive checks.
+- docs/engine-evaluation.md — Japanese/English engine candidates and benchmark gates.
+- docs/gradle-wrapper.md — Gradle Wrapper provenance and verification.
+- CONTRIBUTING.md — contribution and testing expectations.
+- THIRD_PARTY_NOTICES.md — dependency and model license inventory.
 
 ## Licensing
 
-The intended license for original project code is **GNU GPL v3.0**; the repository includes the complete `LICENSE` file. Third-party engines, libraries, and model files retain their own licenses and notices. The project license does not automatically change the license of separately distributed model weights.
+The intended license for original project code is **GNU GPL v3.0**; the repository includes the complete LICENSE file. Third-party engines, libraries, and model files retain their own licenses and notices. The project license does not automatically change the license of separately distributed model weights.
 
 **Important library-distribution decision still open:** GPL-3.0 can impose copyleft obligations on applications that distribute a combined work linking the library. Before v1, decide whether GPL-3.0 is intentional for all downstream consumers or whether LGPL/permissive licensing better matches the goal of broad Android-library reuse. Do not change the license without an explicit maintainer decision.
 
