@@ -170,7 +170,7 @@ class TesseractOcrEngine(
                 throwIfOcrCancelled(cancellationSignal)
                 val word = iterator.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)?.trim().orEmpty()
                 val rect = iterator.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD)
-                if (word.isNotEmpty()) {
+                if (word.isNotEmpty() && rect != null) {
                     val left = rect.left.coerceIn(0, imageWidth)
                     val top = rect.top.coerceIn(0, imageHeight)
                     val right = rect.right.coerceIn(0, imageWidth)
