@@ -57,6 +57,14 @@ jobs:
             echo "KVM device is unavailable; emulator will use TCG software emulation."
           fi
 
+      - name: Download and verify OCR smoke-test models
+        run: |
+          mkdir -p chaldea-ocr/src/androidTest/assets/tessdata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata
+          echo "0262c78efd68afcab75d67380f928629635917d2cb1d3526b450ce03c46604ea  chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata" | sha256sum --check
+          echo "7be98926609cf2ff4217435bd53634eecac897071cea2842501c4a2c888aca59  chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata" | sha256sum --check
+
       - name: Run Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
