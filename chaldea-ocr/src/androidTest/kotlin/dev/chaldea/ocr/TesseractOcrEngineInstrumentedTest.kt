@@ -1,0 +1,144 @@
+package dev.chaldea.ocr
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.os.CancellationSignal
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class TesseractOcrEngineInstrumentedTest {
+    @Test
+    fun recognizesEnglishWithPinnedOfficialModelAndReturnsWordBounds() {
+        val root = modelDirectory()
+        val bitmap = textBitmap("HELLO WORLD")
+        val engine = TesseractOcrEngine(root, defaultLanguageTag = "en")
+
+        try {
+            val result = engine.recognize(
+                OcrInput(bitmap),
+                OcrOptions(languageTags = listOf("en"), writingDirection = OcrWritingDirection.HORIZONTAL),
+            )
+            val recognized = result.regions.joinToString("") { it.text }.filterNot(Char::isWhitespace).uppercase()
+            assertTrue("Expected HELLO WORLD, got: $recognized", recognized.contains("HELLO") && recognized.contains("WORLD"))
+            assertFalse("Expected word-level boxes", result.regions.isEmpty())
+            result.regions.forEach { region ->
+                assertTrue(region.bounds.right <= bitmap.width)
+                assertTrue(region.bounds.bottom <= bitmap.height)
+                assertTrue(region.confidence == null || region.confidence in 0f..1f)
+            }
+        } finally {
+            engine.close()
+            bitmap.recycle()
+            root.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun recognizesJapaneseWithPinnedOfficialModelAndReturnsWordBounds() {
+        val root = modelDirectory()
+        val bitmap = textBitmap("こんにちは世界")
+        val engine = TesseractOcrEngine(root, defaultLanguageTag = "ja")
+
+        try {
+            val result = engine.recognize(
+                OcrInput(bitmap),
+                OcrOptions(languageTags = listOf("ja"), writingDirection = OcrWritingDirection.HORIZONTAL),
+            )
+            val recognized = result.regions.joinToString("") { it.text }.filterNot(Char::isWhitespace)
+            assertTrue("Expected Japanese text, got: $recognized", recognized.contains("こんにちは") || recognized.contains("世界"))
+            assertFalse("Expected at least one Japanese text region", result.regions.isEmpty())
+            result.regions.forEach { region ->
+                assertTrue(region.bounds.right <= bitmap.width)
+                assertTrue(region.bounds.bottom <= bitmap.height)
+            }
+        } finally {
+            engine.close()
+            bitmap.recycle()
+            root.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun missingSelectedModelReturnsTypedFailureBeforeNativeInitialization() {
+        val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ocr-no-model")
+        val tessdata = File(root, "tessdata")
+        tessdata.mkdirs()
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val engine = TesseractOcrEngine(tessdata, defaultLanguageTag = "ja")
+
+        try {
+            val error = assertThrows(OcrException::class.java) {
+                engine.recognize(OcrInput(bitmap))
+            }
+            assertEquals(OcrErrorCode.MISSING_LANGUAGE_DATA, error.code)
+        } finally {
+            engine.close()
+            bitmap.recycle()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun closedEngineReturnsTypedFailure() {
+        val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ocr-closed")
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val engine = TesseractOcrEngine(File(root, "tessdata"))
+        engine.close()
+
+        try {
+            val error = assertThrows(OcrException::class.java) {
+                engine.recognize(OcrInput(bitmap), cancellationSignal = CancellationSignal())
+            }
+            assertEquals(OcrErrorCode.ENGINE_CLOSED, error.code)
+        } finally {
+            bitmap.recycle()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unsupportedDefaultLanguageIsRejected() {
+        val error = assertThrows(OcrException::class.java) {
+            TesseractOcrEngine(File("tessdata"), defaultLanguageTag = "es")
+        }
+        assertEquals(OcrErrorCode.INVALID_INPUT, error.code)
+    }
+
+    private fun modelDirectory(): File {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val root = File(instrumentation.targetContext.cacheDir, "ocr-real-model-test")
+        val tessdata = File(root, "tessdata")
+        tessdata.mkdirs()
+        listOf("eng", "jpn").forEach { language ->
+            val target = File(tessdata, "$language.traineddata")
+            instrumentation.context.assets.open("tessdata/$language.traineddata").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        return tessdata
+    }
+
+    private fun textBitmap(text: String): Bitmap {
+        val bitmap = Bitmap.createBitmap(1200, 240, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.WHITE)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 96f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        canvas.drawText(text, 40f, 155f, paint)
+        return bitmap
+    }
+}
