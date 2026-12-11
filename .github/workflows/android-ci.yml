@@ -72,6 +72,17 @@ jobs:
           echo "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634  chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.onnx" | sha256sum --check
           test -s chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.yml
 
+      - name: Download and verify official PP-OCRv6-small models
+        run: |
+          mkdir -p chaldea-ocr-paddle/src/androidTest/assets/models/det
+          mkdir -p chaldea-ocr-paddle/src/androidTest/assets/models/rec
+          curl --fail --location --retry 3 "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx" -o chaldea-ocr-paddle/src/androidTest/assets/models/det/inference.onnx
+          curl --fail --location --retry 3 "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.onnx" -o chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.onnx
+          curl --fail --location --retry 3 "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.yml" -o chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.yml
+          echo "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e  chaldea-ocr-paddle/src/androidTest/assets/models/det/inference.onnx" | sha256sum --check
+          echo "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634  chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.onnx" | sha256sum --check
+          echo "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1  chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.yml" | sha256sum --check
+
       - name: Run Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -82,4 +93,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-boot-timeout: 900
-          script: ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest
+          script: ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest
