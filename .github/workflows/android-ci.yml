@@ -83,11 +83,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
-            set +e
-            ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest
-            test_exit=$?
-            adb logcat -d > paddle-instrumentation-logcat.txt
-            exit "$test_exit"
+            test_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest || test_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; exit "$test_exit"
 
       - name: Upload Android instrumentation reports and logcat
         if: always()
