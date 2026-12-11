@@ -42,15 +42,15 @@ class ORTSessionManager(
         }
         try {
             val ortEnv = env ?: throw OCRError.ModelLoadFailed("OCR", Exception("Environment not initialized"))
-            val detBytes = readModelFile(detModelFile)
-            val recBytes = readModelFile(recModelFile)
+            if (!detModelFile.isFile || detModelFile.length() <= 0L) throw OCRError.ModelNotFound(detModelFile.absolutePath)
+            if (!recModelFile.isFile || recModelFile.length() <= 0L) throw OCRError.ModelNotFound(recModelFile.absolutePath)
             try {
-                detSession = ortEnv.createSession(detBytes, opts)
+                detSession = ortEnv.createSession(detModelFile.absolutePath, opts)
             } catch (t: Throwable) {
                 throw OCRError.ModelLoadFailed("detection", t)
             }
             try {
-                recSession = ortEnv.createSession(recBytes, opts)
+                recSession = ortEnv.createSession(recModelFile.absolutePath, opts)
             } catch (t: Throwable) {
                 detSession?.close()
                 detSession = null
@@ -103,14 +103,6 @@ class ORTSessionManager(
         }
     }
 
-    private fun readModelFile(modelFile: File): ByteArray {
-        return try {
-            if (!modelFile.isFile || modelFile.length() <= 0L) throw java.io.FileNotFoundException(modelFile.absolutePath)
-            modelFile.inputStream().use { it.readBytes() }
-        } catch (t: Throwable) {
-            throw OCRError.ModelNotFound(modelFile.absolutePath, t)
-        }
-    }
 
     private fun runSession(
         ortEnv: OrtEnvironment,
