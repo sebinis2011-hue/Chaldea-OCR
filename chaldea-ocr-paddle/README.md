@@ -2,13 +2,31 @@
 
 This Android API 26+ module adapts the official PaddleOCR Android PP-OCRv6 SDK. The core module remains API 23.
 
-Supply an app-private model directory containing:
-- det/inference.onnx
-- rec/inference.onnx
-- rec/inference.yml
+## Japanese-capable test model
 
-No weights are bundled or downloaded automatically. Use only the official multilingual PP-OCRv6 Android package and record its exact source, release, SHA-256 values and model license before redistribution. The adapter accepts optional expected SHA-256 values through PaddleModelFiles.
+The Android instrumentation smoke test uses official **PP-OCRv6-small** ONNX models. PaddleOCR's documentation identifies the small recognition model as multilingual, including Japanese. The tiny recognition model is not used for this test.
+
+| File | Pinned model repository revision | SHA-256 |
+|---|---|---|
+| `det/inference.onnx` | `PaddlePaddle/PP-OCRv6_small_det_onnx@28fe5895c24fd108c19eb3e8479f4ab385fbfc62` | `d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e` |
+| `rec/inference.onnx` | `PaddlePaddle/PP-OCRv6_small_rec_onnx@b8f84f0b80c529de40b4fbb3544b84fa7233a513` | `5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634` |
+| `rec/inference.yml` | `PaddlePaddle/PP-OCRv6_small_rec_onnx@b8f84f0b80c529de40b4fbb3544b84fa7233a513` | `ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1` |
+
+The model repositories declare Apache-2.0. CI downloads these immutable revisions and verifies the SHA-256 of each file before running instrumentation tests. Test weights are temporary CI assets; they are not committed, bundled into the library, or downloaded by the runtime app.
+
+## Host-app model contract
+
+Supply an app-private model directory containing:
+- `det/inference.onnx`
+- `rec/inference.onnx`
+- `rec/inference.yml`
+
+The adapter accepts optional expected SHA-256 values through `PaddleModelFiles`.
 
 Run recognition off the main thread. Calls on one engine instance are serialized. Cancellation cannot interrupt an ONNX inference already in progress; it is checked before and after the upstream inference pipeline.
 
-Upstream source: PaddlePaddle/PaddleOCR commit 5cf92330404ea5860077b488557bdce2268e980e. Source files retain Apache-2.0 headers; see UPSTREAM_LICENSE_APACHE_2.0.
+## Validation
+
+The Android instrumentation test loads the pinned PP-OCRv6-small weights into ONNX Runtime, renders Japanese text into a bitmap, executes the complete detection + recognition pipeline, and asserts Japanese output plus valid bounds and confidence values. This is an emulator smoke test, not an accuracy benchmark or a substitute for testing on a physical ARM64 device.
+
+Upstream source: PaddlePaddle/PaddleOCR commit `5cf92330404ea5860077b488557bdce2268e980e`. Source files retain Apache-2.0 headers; see UPSTREAM_LICENSE_APACHE_2.0.
