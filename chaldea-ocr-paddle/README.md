@@ -2,6 +2,16 @@
 
 This Android API 26+ module adapts the official PaddleOCR Android PP-OCRv6 SDK. The core module remains API 23.
 
+## OpenCV runtime
+
+The adapter uses the official OpenCV Android AAR from Maven Central:
+
+- Dependency: `org.opencv:opencv:5.1.0`
+- Native initialization: `OpenCVLoader.initLocal()`
+- License: Apache-2.0
+
+This replaces the previous QuickBird OpenCV fork. The Android CI checks the OpenCV 5.1.0 AAR for both `arm64-v8a` and `x86_64`, and verifies that every ELF load segment has at least 16 KB alignment. The emulator test covers x86_64; physical ARM64 device validation is still required.
+
 ## Japanese-capable test model
 
 The Android instrumentation smoke test uses official **PP-OCRv6-small** ONNX models. PaddleOCR's documentation identifies the small recognition model as multilingual, including Japanese. The tiny recognition model is not used for this test.
