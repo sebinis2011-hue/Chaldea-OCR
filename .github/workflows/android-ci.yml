@@ -42,6 +42,65 @@ jobs:
       - name: Run checks and build debug/release libraries
         run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease :chaldea-ocr-paddle:check :chaldea-ocr-paddle:assembleDebug :chaldea-ocr-paddle:assembleRelease
 
+      - name: Verify official OpenCV native ELF alignment
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import re
+          import subprocess
+          import tempfile
+          import zipfile
+
+          candidates = glob.glob(os.path.expanduser(
+              "~/.gradle/caches/modules-2/files-2.1/org.opencv/opencv/5.1.0/*/opencv-5.1.0.aar"
+          ))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one OpenCV 5.1.0 AAR, found: {candidates}")
+
+          required_abis = {"arm64-v8a", "x86_64"}
+          with tempfile.TemporaryDirectory() as tmp:
+              with zipfile.ZipFile(candidates[0]) as aar:
+                  native_entries = [
+                      name for name in aar.namelist()
+                      if name.startswith("jni/") and name.endswith(".so")
+                  ]
+                  present_abis = {name.split("/")[1] for name in native_entries}
+                  missing = required_abis - present_abis
+                  if missing:
+                      raise SystemExit(f"OpenCV AAR is missing required ABIs: {sorted(missing)}")
+                  aar.extractall(tmp)
+
+              checked = 0
+              for abi in sorted(required_abis):
+                  for root, _, files in os.walk(os.path.join(tmp, "jni", abi)):
+                      for filename in files:
+                          if not filename.endswith(".so"):
+                              continue
+                          path = os.path.join(root, filename)
+                          output = subprocess.check_output(
+                              ["readelf", "-lW", path], text=True
+                          )
+                          alignments = []
+                          for line in output.splitlines():
+                              fields = line.split()
+                              if fields and fields[0] == "LOAD":
+                                  alignments.append(int(fields[-1], 16))
+                          if not alignments:
+                              raise SystemExit(f"No PT_LOAD segments found in {path}")
+                          if min(alignments) < 0x4000:
+                              raise SystemExit(
+                                  f"16 KB page alignment check failed: {abi}/{filename}: "
+                                  f"{[hex(value) for value in alignments]}"
+                              )
+                          print(f"PASS {abi}/{filename}: LOAD alignments "
+                                f"{[hex(value) for value in alignments]}")
+                          checked += 1
+              if checked == 0:
+                  raise SystemExit("No OpenCV native libraries were inspected")
+          PY
+
       - name: Enable KVM group permissions
         run: |
           if [ -e /dev/kvm ]; then
