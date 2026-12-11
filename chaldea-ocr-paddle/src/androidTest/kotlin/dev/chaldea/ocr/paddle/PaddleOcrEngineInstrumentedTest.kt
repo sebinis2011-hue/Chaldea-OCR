@@ -56,7 +56,8 @@ class PaddleOcrEngineInstrumentedTest {
                 assertTrue(region.bounds.top >= 0)
                 assertTrue(region.bounds.right <= bitmap.width)
                 assertTrue(region.bounds.bottom <= bitmap.height)
-                assertTrue(region.confidence == null || region.confidence in 0f..1f)
+                val confidence = region.confidence
+                assertTrue(confidence == null || confidence in 0f..1f)
             }
         } finally {
             engine.close()
