@@ -31,7 +31,8 @@ class PaddleOcrEngine(
     init {
         try {
             modelFiles.validate()
-            check(OpenCVLoader.initDebug()) { "OpenCV native runtime failed to initialize." }
+            // initLocal() loads the native library bundled in the official OpenCV Maven AAR.
+            check(OpenCVLoader.initLocal()) { "OpenCV native runtime failed to initialize." }
             engine = OCREngine(
                 modelFiles.directory,
                 PaddleOCRConfig(),
