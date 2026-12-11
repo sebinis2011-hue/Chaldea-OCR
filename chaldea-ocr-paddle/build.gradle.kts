@@ -20,7 +20,8 @@ kotlin {
 dependencies {
     api(project(":chaldea-ocr"))
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
-    implementation("com.quickbirdstudios:opencv:4.5.3.0")
+    // Official OpenCV Android AAR from Maven Central (replaces the broken QuickBird fork).
+    implementation("org.opencv:opencv:5.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
