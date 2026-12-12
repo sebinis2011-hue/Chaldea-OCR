@@ -43,8 +43,8 @@ No traineddata files are bundled in this repository. The host app must obtain an
 |---|---|---|---|
 | PaddleOCR Android SDK source | Commit 5cf92330404ea5860077b488557bdce2268e980e | Apache-2.0 | Adapted source; upstream headers retained; full license at chaldea-ocr-paddle/UPSTREAM_LICENSE_APACHE_2.0 |
 | ONNX Runtime Android | 1.21.1 | MIT | Runtime dependency of optional module |
-| OpenCV Android (QuickBird Studios) | 4.5.3 | Verify wrapper and bundled OpenCV notices before binary redistribution | Runtime dependency of optional module |
+| OpenCV Android (official Maven Central AAR) | 5.1.0 | Apache-2.0 | Runtime dependency of optional module; native ABI and ELF alignment checked in CI |
 | kotlinx-coroutines-android | 1.9.0 | Apache-2.0 | Runtime dependency of optional module |
-| PP-OCRv6 det/rec weights and inference.yml | Not bundled | Must be checked against exact official model package | Host-app supplied; no URLs or hashes are hardcoded |
+| PP-OCRv6-small det/rec weights and inference.yml | Pinned Hugging Face revisions in chaldea-ocr-paddle/README.md | Apache-2.0 as declared by the model repositories | Not bundled in the library; demo app downloads them on first launch and verifies SHA-256 |
 
-The Paddle module is optional and minSdk 26. The core and Tesseract module remain minSdk 23. Before distributing an AAR/APK, inspect the resolved dependency graph and native libraries, preserve all applicable notices, and record the exact model package source, SHA-256 values and model license.
+The Paddle module and demo app are optional and minSdk 26. The core and Tesseract module remain minSdk 23. The demo app downloads the pinned PP-OCRv6-small files into its private storage on first launch, verifies their SHA-256 values, and then performs OCR locally. Before distributing an AAR/APK, inspect the resolved dependency graph and native libraries, preserve all applicable notices, and record the exact model package source, SHA-256 values and model license.
