@@ -131,19 +131,6 @@ jobs:
           echo "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634  chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.onnx" | sha256sum --check
           echo "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1  chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.yml" | sha256sum --check
 
-      - name: Run Android instrumentation tests
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          emulator-boot-timeout: 900
-          script: |
-            test_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest || test_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; exit "$test_exit"
-
       - name: Package installable device-test APK and OCR AARs
         if: success()
         run: |
@@ -160,6 +147,19 @@ jobs:
           name: chaldea-ocr-device-test
           if-no-files-found: error
           path: dist/
+
+      - name: Run Android instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: |
+            test_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest || test_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; exit "$test_exit"
 
       - name: Upload Android instrumentation reports and logcat
         if: always()
