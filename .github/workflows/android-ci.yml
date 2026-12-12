@@ -126,7 +126,7 @@ jobs:
           print(f"ALIGNED: {lib.name}: {loads}")
           PY
           done
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$APK"
           echo "All demo APK native libraries and APK entries pass 16 KB alignment checks."
 
       - name: Enable KVM group permissions
