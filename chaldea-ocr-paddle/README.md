@@ -22,7 +22,7 @@ The Android instrumentation smoke test uses official **PP-OCRv6-small** ONNX mod
 | `rec/inference.onnx` | `PaddlePaddle/PP-OCRv6_small_rec_onnx@b8f84f0b80c529de40b4fbb3544b84fa7233a513` | `5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634` |
 | `rec/inference.yml` | `PaddlePaddle/PP-OCRv6_small_rec_onnx@b8f84f0b80c529de40b4fbb3544b84fa7233a513` | `ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1` |
 
-The model repositories declare Apache-2.0. CI downloads these immutable revisions and verifies the SHA-256 of each file before running instrumentation tests. Test weights are temporary CI assets; they are not committed, bundled into the library, or downloaded by the runtime app.
+The model repositories declare Apache-2.0. CI downloads these immutable revisions and verifies the SHA-256 of each file before running instrumentation tests. Test weights are temporary CI assets and are not committed or bundled into the library. The optional `:chaldea-ocr-demo` test app downloads the same pinned files on first launch into app-private storage and verifies each SHA-256 before inference; the library itself never downloads models.
 
 ## Host-app model contract
 
