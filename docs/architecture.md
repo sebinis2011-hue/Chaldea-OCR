@@ -6,19 +6,28 @@ Expose a small Android library API that accepts an image and returns structured 
 
 ## Current implementation status
 
-The repository currently contains an Android library module and a provisional Kotlin API/data-model foundation:
-- `OcrInput` wraps a caller-owned Android `Bitmap`.
-- `TextBounds` represents a non-empty rectangle in original-image pixel coordinates, with exclusive right/bottom edges.
-- `TextRegion` represents recognized text, bounds, and optional confidence/language metadata.
-- `OcrOptions` contains BCP-47 language hints, a preferred writing direction, and a maximum region count. Japanese (`ja`) and English (`en`) are first-class language constants. Language tags are defensively copied and exposed as an unmodifiable snapshot.
-- `OcrErrorCode` and `OcrException` provide engine-independent failure categories.
-- `OcrEngine.recognize` accepts an Android `CancellationSignal`; adapters can use `throwIfOcrCancelled` at safe checkpoints.
-- `ImageTransform` maps OCR bounds between processed and original image coordinate spaces.
-- `OcrInput.acquireCpuBitmap` borrows software bitmaps and copies hardware-backed bitmaps into a scoped CPU-readable lease.
-- `OcrResult` contains image dimensions, regions, engine identifier, and optional processing time. Regions are defensively copied and exposed as an unmodifiable snapshot.
+The repository now contains three Android modules:
 
-No OCR engine, language model, native runtime, or preprocessing pipeline is integrated. Cancellation and typed failures are represented in the provisional API, but no engine adapter exists yet to validate their end-to-end behavior. The API is not a stable v1 contract. `OcrOptions` and `OcrResult` are regular classes (not data classes) so they can enforce defensive collection snapshots; their final equality/copy semantics remain an API design decision.
+- `:chaldea-ocr`: engine-neutral Kotlin API and data model (minSdk 23).
+- `:chaldea-ocr-tesseract`: optional Tesseract4Android adapter (minSdk 23).
+- `:chaldea-ocr-paddle`: optional PP-OCRv6 Android adapter using ONNX Runtime and OpenCV (minSdk 26).
+- `:chaldea-ocr-demo`: sample/validation application for exercising local engines.
 
+The provisional API includes:
+- `OcrInput` wrapping a caller-owned Android `Bitmap`.
+- `TextBounds` using original-image pixel coordinates and exclusive right/bottom edges.
+- `TextRegion` with recognized text, bounds, optional confidence and language metadata.
+- `OcrOptions` with BCP-47 language hints, writing-direction preference and maximum region count.
+- `OcrErrorCode` / `OcrException` for engine-independent failures.
+- `OcrEngine.recognize` with cooperative Android `CancellationSignal` support.
+- `ImageTransform` for mapping processed-image coordinates back to the original image.
+- Scoped CPU-readable bitmap access for hardware-backed inputs.
+
+The Paddle adapter loads PP-OCRv6-small detector, recognizer and dictionary files from an app-private directory. Model downloads are the host application's responsibility; the library does not download model weights. The Tesseract and Paddle adapters are optional engines behind the same provisional API.
+
+**Validation status:** CI has compiled the modules, checked native-library alignment, verified pinned model downloads and packaged test artifacts. The most recent recorded workflow skipped the manual-dispatch Android instrumentation step. Therefore, this status does not establish successful end-to-end Japanese inference in that run. The Paddle instrumentation test exists, but it must be explicitly executed and its report inspected. No physical ARM64 Vivo validation or representative FGO JP/NA accuracy benchmark is claimed.
+
+The API remains provisional, not a stable v1 contract. The repository still needs a clean local contributor build, instrumented validation, benchmark corpus, reading-order evaluation, and a downstream-consumer integration strategy.
 ## Processing pipeline
 
 ```text
