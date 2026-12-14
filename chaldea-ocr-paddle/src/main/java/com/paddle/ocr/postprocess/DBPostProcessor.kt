@@ -45,6 +45,30 @@ object DBPostProcessor {
         originalW: Int,
     ): List<OCRBox> {
         require(boxType == "quad") { "Only DBPostProcess box_type=quad is supported" }
+        require(predShape.size == 4) {
+            "Detection output must have [batch, channels, height, width] dimensions."
+        }
+        require(predShape[0] == 1L && predShape[1] == 1L) {
+            "Detection output must contain one probability map."
+        }
+        require(predShape[2] in 1L..Int.MAX_VALUE.toLong() &&
+            predShape[3] in 1L..Int.MAX_VALUE.toLong()) {
+            "Detection output dimensions must be positive and fit in an Int."
+        }
+        require(pred.size.toLong() == predShape[2] * predShape[3]) {
+            "Detection probability data length does not match its output shape."
+        }
+        require(thresh.isFinite() && thresh in 0f..1f) {
+            "Detection threshold must be finite and between 0 and 1."
+        }
+        require(boxThresh.isFinite() && boxThresh in 0f..1f) {
+            "Detection box threshold must be finite and between 0 and 1."
+        }
+        require(unclipRatio.isFinite() && unclipRatio > 0f) {
+            "Detection unclip ratio must be finite and positive."
+        }
+        require(maxCandidates > 0) { "Detection maxCandidates must be positive." }
+        require(originalH > 0 && originalW > 0) { "Original image dimensions must be positive." }
 
         val pH = predShape[2].toInt()
         val pW = predShape[3].toInt()
