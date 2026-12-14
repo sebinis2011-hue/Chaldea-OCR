@@ -17,7 +17,14 @@ The repository currently contains an Android library module and a provisional Ko
 - `OcrInput.acquireCpuBitmap` borrows software bitmaps and copies hardware-backed bitmaps into a scoped CPU-readable lease.
 - `OcrResult` contains image dimensions, regions, engine identifier, and optional processing time. Regions are defensively copied and exposed as an unmodifiable snapshot.
 
-No OCR engine, language model, native runtime, or preprocessing pipeline is integrated. Cancellation and typed failures are represented in the provisional API, but no engine adapter exists yet to validate their end-to-end behavior. The API is not a stable v1 contract. `OcrOptions` and `OcrResult` are regular classes (not data classes) so they can enforce defensive collection snapshots; their final equality/copy semantics remain an API design decision.
+Experimental OCR adapters are now present behind the provisional API:
+- `chaldea-ocr` contains a Tesseract4Android 4.9.0 adapter with Japanese (`jpn`) and English (`eng`) model selection, word-level bounds, cooperative cancellation, and serialized access to each native engine instance.
+- `chaldea-ocr-paddle` contains a separate PaddleOCR/ONNX Runtime adapter using the pinned PP-OCRv6-small detection and recognition models.
+- Android instrumentation tests cover synthetic Japanese/English recognition, model switching, typed failures, and a real FGO JP screenshot fixture.
+
+These integrations are experimental, not production-approved. Synthetic recognition passes have been observed, and Paddle's instrumentation suite has completed successfully in the latest completed emulator attempt. The current real FGO JP screenshot benchmark remains a known failure for Tesseract: the previous whole-navigation-strip run recognized only one unrelated glyph. A new diagnostic compares full-strip and individually annotated label crops under Tesseract's block and automatic page-segmentation modes. Do not claim real-game OCR accuracy until that test passes consistently on representative screenshots and physical devices.
+
+The API is not a stable v1 contract. `OcrOptions` and `OcrResult` are regular classes (not data classes) so they can enforce defensive collection snapshots; their final equality/copy semantics remain an API design decision.
 
 ## Processing pipeline
 
