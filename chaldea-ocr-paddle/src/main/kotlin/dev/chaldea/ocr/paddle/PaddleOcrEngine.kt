@@ -18,7 +18,7 @@ import org.opencv.android.OpenCVLoader
 /**
  * Optional PP-OCRv6 Android adapter. Run recognize() off the main thread.
  * An in-flight ONNX Runtime call cannot be forcibly interrupted; cancellation
- * is checked before and after the upstream inference pipeline.
+ * is checked between preprocessing, ONNX inference, postprocessing, and crop batches.
  */
 class PaddleOcrEngine(
     modelFiles: PaddleModelFiles,
