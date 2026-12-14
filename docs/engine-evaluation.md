@@ -42,8 +42,8 @@ The Android instrumentation workflow downloads only the two models needed for th
 
 | Model | SHA-256 |
 |---|---|
-| `eng.traineddata` | `0262c78efd68afcab75d67380f928629635917d2cb1d3526b450ce03c46604ea` |
-| `jpn.traineddata` | `7be98926609cf2ff4217435bd53634eecac897071cea2842501c4a2c888aca59` |
+| `eng.traineddata` | `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` |
+| `jpn.traineddata` | `1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d` |
 
 The tests render controlled English and Japanese text into Android bitmaps, run the actual native engine, and assert recognized text plus valid word bounds. This is a runtime smoke test, not a representative FGO screenshot accuracy benchmark.
 
