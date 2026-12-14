@@ -40,7 +40,7 @@ class RecPreprocessorInstrumentedTest {
     }
 
     @Test
-    fun horizontalHintDoesNotRotateTallCropButVerticalHintDoes() {
+    fun horizontalHintPreservesTallCropWhileAutoUsesRotationHeuristic() {
         assertTrue("OpenCV native runtime failed to initialize", OpenCVLoader.initLocal())
         val image = Mat(220, 160, CvType.CV_8UC3, Scalar(0.0, 0.0, 0.0))
         val box = OCRBox(
@@ -52,17 +52,17 @@ class RecPreprocessorInstrumentedTest {
             ),
         )
         var horizontal: Mat? = null
-        var vertical: Mat? = null
+        var auto: Mat? = null
         try {
             val horizontalCrop = QuadTextCrop.crop(image, box, OcrWritingDirection.HORIZONTAL)
             horizontal = horizontalCrop
-            val verticalCrop = QuadTextCrop.crop(image, box, OcrWritingDirection.VERTICAL)
-            vertical = verticalCrop
+            val autoCrop = QuadTextCrop.crop(image, box, OcrWritingDirection.AUTO)
+            auto = autoCrop
             assertTrue(horizontalCrop.rows() > horizontalCrop.cols())
-            assertTrue(verticalCrop.cols() > verticalCrop.rows())
+            assertTrue(autoCrop.cols() > autoCrop.rows())
         } finally {
             horizontal?.release()
-            vertical?.release()
+            auto?.release()
             image.release()
         }
     }
