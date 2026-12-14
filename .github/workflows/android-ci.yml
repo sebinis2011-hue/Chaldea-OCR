@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -134,7 +134,9 @@ jobs:
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
             sudo udevadm control --reload-rules
             sudo udevadm trigger --name-match=kvm
+            sudo chmod 0666 /dev/kvm
             ls -l /dev/kvm
+            test -r /dev/kvm && test -w /dev/kvm
           else
             echo "KVM device is unavailable; emulator will use TCG software emulation."
           fi
@@ -184,10 +186,12 @@ jobs:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
-          target: google_apis
+          # Android Test Device images are trimmed for instrumentation and reduce emulator startup overhead.
+          target: google_atd
           arch: x86_64
           disable-animations: true
-          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 1200
           script: |
             test_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest || test_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; exit "$test_exit"
 
