@@ -57,16 +57,18 @@ class OCREngine(
         bitmap: Bitmap,
         maxRegions: Int = Int.MAX_VALUE,
         writingDirection: OcrWritingDirection = OcrWritingDirection.AUTO,
+        cancellationCheck: () -> Unit = {},
     ): OCREngineResult {
         require(maxRegions > 0) { "maxRegions must be greater than zero." }
         val srcMat = BitmapUtils.bitmapToBGRMat(bitmap)
-        return runWithOwnedMat(srcMat, maxRegions, writingDirection)
+        return runWithOwnedMat(srcMat, maxRegions, writingDirection, cancellationCheck)
     }
 
     fun run(
         imageBytes: ByteArray,
         maxRegions: Int = Int.MAX_VALUE,
         writingDirection: OcrWritingDirection = OcrWritingDirection.AUTO,
+        cancellationCheck: () -> Unit = {},
     ): OCREngineResult {
         require(maxRegions > 0) { "maxRegions must be greater than zero." }
         val srcMat = BitmapUtils.imdecodeBGR(imageBytes)
@@ -74,16 +76,17 @@ class OCREngine(
             srcMat.release()
             throw OCRError.InvalidImage()
         }
-        return runWithOwnedMat(srcMat, maxRegions, writingDirection)
+        return runWithOwnedMat(srcMat, maxRegions, writingDirection, cancellationCheck)
     }
 
     private fun runWithOwnedMat(
         srcMat: org.opencv.core.Mat,
         maxRegions: Int,
         writingDirection: OcrWritingDirection,
+        cancellationCheck: () -> Unit,
     ): OCREngineResult {
         return try {
-            run(srcMat, maxRegions, writingDirection)
+            run(srcMat, maxRegions, writingDirection, cancellationCheck)
         } finally {
             srcMat.release()
         }
@@ -93,9 +96,12 @@ class OCREngine(
         srcMat: org.opencv.core.Mat,
         maxRegions: Int,
         writingDirection: OcrWritingDirection,
+        cancellationCheck: () -> Unit,
     ): OCREngineResult {
         val totalStart = System.currentTimeMillis()
-        val detResult = detectionEngine.detect(srcMat)
+        cancellationCheck()
+        val detResult = detectionEngine.detect(srcMat, cancellationCheck)
+        cancellationCheck()
         val boxes = detResult.boxes
 
         if (boxes.isEmpty()) {
@@ -133,20 +139,21 @@ class OCREngine(
             val batchCrops = mutableListOf<org.opencv.core.Mat>()
             val batchBoxIndices = mutableListOf<Int>()
             var next = i
-            while (next < sortedBoxes.size && batchCrops.size < batchSize) {
-                val crop = QuadTextCrop.crop(srcMat, sortedBoxes[next], writingDirection)
-                if (crop.rows() > 0 && crop.cols() > 0) {
-                    batchCrops.add(crop)
-                    batchBoxIndices.add(next)
-                } else {
-                    crop.release()
-                }
-                next++
-            }
-
             try {
+                while (next < sortedBoxes.size && batchCrops.size < batchSize) {
+                    cancellationCheck()
+                    val crop = QuadTextCrop.crop(srcMat, sortedBoxes[next], writingDirection)
+                    if (crop.rows() > 0 && crop.cols() > 0) {
+                        batchCrops.add(crop)
+                        batchBoxIndices.add(next)
+                    } else {
+                        crop.release()
+                    }
+                    next++
+                }
+
                 if (batchCrops.isNotEmpty()) {
-                    val batchResult = recognitionEngine.recognize(batchCrops)
+                    val batchResult = recognitionEngine.recognize(batchCrops, cancellationCheck)
                     totalRecPreMs += batchResult.preprocessMs
                     totalRecInfMs += batchResult.inferenceMs
                     totalRecPostMs += batchResult.postprocessMs
