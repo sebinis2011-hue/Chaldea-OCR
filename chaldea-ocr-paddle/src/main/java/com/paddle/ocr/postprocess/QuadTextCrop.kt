@@ -75,7 +75,12 @@ object QuadTextCrop {
             destinationPoints.release()
         }
 
-        val destination = Mat(destinationHeight, destinationWidth, CvType.CV_8UC3)
+        val destination = try {
+            Mat(destinationHeight, destinationWidth, CvType.CV_8UC3)
+        } catch (error: Throwable) {
+            transform.release()
+            throw error
+        }
         try {
             Imgproc.warpPerspective(
                 src,
