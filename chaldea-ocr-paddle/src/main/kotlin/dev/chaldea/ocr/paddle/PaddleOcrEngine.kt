@@ -73,7 +73,9 @@ class PaddleOcrEngine(
                     text = item.text,
                     bounds = TextBounds(left, top, right, bottom),
                     confidence = item.confidence.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
-                    languageTag = options.languageTags.singleOrNull(),
+                    // PP-OCRv6 Small uses one multilingual dictionary; a caller hint
+                    // does not prove which language this particular region contains.
+                    languageTag = null,
                 )
             }.toList()
             return OcrResult(
