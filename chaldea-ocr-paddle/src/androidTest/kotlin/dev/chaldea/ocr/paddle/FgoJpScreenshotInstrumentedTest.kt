@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 /**
  * Runs PP-OCRv6 Small against the exact same real FGO JP screenshot used by
  * the Tesseract regression test. This is an accuracy gate, not a synthetic
- * smoke test: the threshold is intentionally identical (3 of 7 labels).
+ * smoke test: the provisional acceptance threshold is 5 of 7 navigation labels.
  */
 @RunWith(AndroidJUnit4::class)
 class FgoJpScreenshotInstrumentedTest {
@@ -72,7 +72,7 @@ class FgoJpScreenshotInstrumentedTest {
                 "PP-OCRv6 Small recognized only ${matches.size}/${labels.size} " +
                     "navigation labels from the real FGO JP screenshot. " +
                     "See ChaldeaOCR-FGO log for raw output and latency.",
-                matches.size >= 3,
+                matches.size >= 5,
             )
 
             val verticalError = assertThrows(OcrException::class.java) {
