@@ -1,6 +1,7 @@
 package dev.chaldea.ocr.demo
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -8,11 +9,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.text.InputType
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.chaldea.ocr.OcrInput
 import dev.chaldea.ocr.OcrOptions
+import dev.chaldea.ocr.OcrResult
 import dev.chaldea.ocr.OcrWritingDirection
 import dev.chaldea.ocr.paddle.PaddleModelFiles
 import dev.chaldea.ocr.paddle.PaddleOcrEngine
@@ -28,6 +32,9 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var chooseButton: Button
+    private lateinit var configureTranslatorButton: Button
+    private lateinit var translateButton: Button
+    private var lastOcrResult: OcrResult? = null
     @Volatile private var modelsReady = false
     @Volatile private var destroyed = false
     // Accessed only on the single worker thread, including the queued close in onDestroy().
@@ -61,9 +68,20 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
             setPadding(0, 16, 0, 16)
         }
+        configureTranslatorButton = Button(this).apply {
+            text = "Configurar ChaldeaTranslator"
+            setOnClickListener { configureTranslator() }
+        }
+        translateButton = Button(this).apply {
+            text = "Traducir texto reconocido"
+            isEnabled = false
+            setOnClickListener { translateLastResult() }
+        }
         root.addView(title)
         root.addView(status)
         root.addView(chooseButton)
+        root.addView(configureTranslatorButton)
+        root.addView(translateButton)
         val scroll = ScrollView(this)
         scroll.addView(output)
         root.addView(
@@ -219,9 +237,11 @@ class MainActivity : Activity() {
                     "\nMotor: " + result.engineId + "\n\n" +
                     if (groupLines.isEmpty()) "(No se detectó texto.)" else groupLines.joinToString("\n")
                 postUi {
+                    lastOcrResult = result
                     status.text = "Reconocimiento terminado."
                     output.text = report
                     chooseButton.isEnabled = true
+                    translateButton.isEnabled = translatorApiKey().isNotBlank()
                 }
             } catch (error: Exception) {
                 postUi {
@@ -230,6 +250,71 @@ class MainActivity : Activity() {
                 }
             } finally {
                 bitmap?.recycle()
+            }
+        }
+    }
+
+
+    private fun translatorApiKey(): String =
+        getSharedPreferences("chaldea_translator", MODE_PRIVATE).getString("api_key", "").orEmpty()
+
+    private fun configureTranslator() {
+        val input = EditText(this).apply {
+            hint = "Clave X-API-Key de Termux"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(translatorApiKey())
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Conectar ChaldeaTranslator")
+            .setMessage(
+                "Inicia ChaldeaTranslator en Termux (API local en 127.0.0.1:8000) " +
+                    "y pega aquí la clave guardada en ~/.config/chaldeatranslator/api.key. " +
+                    "La clave se guarda solo en las preferencias privadas de esta app."
+            )
+            .setView(input)
+            .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Borrar clave") { _, _ ->
+                getSharedPreferences("chaldea_translator", MODE_PRIVATE).edit().remove("api_key").apply()
+                translateButton.isEnabled = false
+            }
+            .setPositiveButton("Guardar") { _, _ ->
+                val key = input.text.toString().trim()
+                getSharedPreferences("chaldea_translator", MODE_PRIVATE)
+                    .edit().putString("api_key", key).apply()
+                translateButton.isEnabled = key.isNotBlank() && lastOcrResult != null
+                status.text = if (key.isBlank()) "Clave borrada." else "ChaldeaTranslator configurado."
+            }
+            .show()
+    }
+
+    private fun translateLastResult() {
+        val result = lastOcrResult ?: run {
+            status.text = "Primero reconoce una captura."
+            return
+        }
+        val key = translatorApiKey()
+        if (key.isBlank()) {
+            configureTranslator()
+            return
+        }
+        translateButton.isEnabled = false
+        status.text = "Traduciendo regiones con ChaldeaTranslator local…"
+        worker.execute {
+            try {
+                val translated = ChaldeaTranslatorClient().translate(result, key)
+                postUi {
+                    status.text = "Traducción terminada."
+                    output.text = translated
+                    translateButton.isEnabled = true
+                    chooseButton.isEnabled = true
+                }
+            } catch (error: Exception) {
+                postUi {
+                    status.text = "Error de traducción: " +
+                        (error.message ?: error.javaClass.simpleName)
+                    translateButton.isEnabled = true
+                    chooseButton.isEnabled = true
+                }
             }
         }
     }
