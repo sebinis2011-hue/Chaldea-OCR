@@ -16,4 +16,8 @@ package com.paddle.ocr
 
 data class EngineConfig(
     val numThreads: Int = 4,
-)
+) {
+    init {
+        require(numThreads in 1..4) { "numThreads must be between 1 and 4." }
+    }
+}
