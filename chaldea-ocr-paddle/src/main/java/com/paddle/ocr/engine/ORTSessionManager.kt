@@ -99,6 +99,7 @@ class ORTSessionManager(
             } catch (cleanup: Throwable) {
                 error.addSuppressed(cleanup)
             }
+            sessionOptions = null
             env = null
             throw error
         }
