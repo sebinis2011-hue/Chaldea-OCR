@@ -1,37 +1,31 @@
 package dev.chaldea.ocr
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.text.Normalizer
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Real FGO JP screenshot regression fixture.
- *
- * Each Tesseract segmentation mode is scored independently. Results from
- * different modes must not be combined to make a weak mode appear to pass.
+ * Diagnostic Tesseract baseline on the same human-annotated FGO JP screenshot
+ * used by PP-OCRv6 Small. It reports comparable text, CER, and box metrics
+ * without imposing a pass threshold on an engine that currently performs poorly.
  */
 @RunWith(AndroidJUnit4::class)
 class FgoJpScreenshotInstrumentedTest {
-    private data class Label(
-        val id: String,
-        val text: String,
-        val x: Int,
-        val y: Int,
-        val width: Int,
-        val height: Int,
-    )
+    private data class Annotation(val id: String, val text: String, val bounds: TextBounds)
 
     @Test
-    fun reportsNavigationLabelAccuracyOnRealFgoJpScreenshot() {
+    fun reportsTesseractAgainstSharedHumanAnnotations() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val root = File(instrumentation.targetContext.cacheDir, "fgo-jp-fixture")
         val tessdata = File(root, "tessdata")
-        var source: Bitmap? = null
+        var bitmap: android.graphics.Bitmap? = null
         var engine: TesseractOcrEngine? = null
 
         try {
@@ -39,124 +33,131 @@ class FgoJpScreenshotInstrumentedTest {
             instrumentation.context.assets.open("tessdata/jpn.traineddata").use { input ->
                 File(tessdata, "jpn.traineddata").outputStream().use(input::copyTo)
             }
+            val manifest = instrumentation.context.assets.open("fixtures/fgo-jp-terminal.json").bufferedReader().use {
+                JSONObject(it.readText())
+            }
+            assertEquals("human_visual_provisional_not_OCR_verified", manifest.getString("annotation_status"))
+            val annotations = readAnnotations(manifest)
+            assertEquals(7, annotations.count { it.id.startsWith("nav_") })
+
             val screenshot = instrumentation.context.assets.open("fixtures/fgo-jp-terminal.jpg").use {
                 BitmapFactory.decodeStream(it)
             } ?: error("Could not decode FGO JP screenshot fixture")
-            source = screenshot
+            bitmap = screenshot
+            assertEquals(screenshot.width, manifest.getInt("image_width"))
+            assertEquals(screenshot.height, manifest.getInt("image_height"))
+
             val activeEngine = TesseractOcrEngine(tessdata, defaultLanguageTag = "ja")
             engine = activeEngine
-
-            val labels = listOf(
-                Label("terminal", "ターミナル", 234, 625, 111, 36),
-                Label("formation", "編成", 430, 625, 76, 36),
-                Label("strengthening", "強化", 593, 625, 81, 36),
-                Label("summon", "召喚", 758, 625, 82, 36),
-                Label("shop", "ショップ", 918, 625, 105, 36),
-                Label("friends", "フレンド＆フォロー", 1055, 625, 169, 37),
-                Label("myroom", "マイルーム", 1241, 625, 126, 37),
+            val result = activeEngine.recognize(
+                OcrInput(screenshot),
+                OcrOptions(
+                    languageTags = listOf("ja"),
+                    maxRegions = 256,
+                    writingDirection = OcrWritingDirection.AUTO,
+                ),
             )
-            val modes = listOf(OcrWritingDirection.HORIZONTAL, OcrWritingDirection.AUTO)
-            val matchesByMode = modes.associateWith { mutableSetOf<String>() }
-
-            val cropTop = (screenshot.height - 140).coerceAtLeast(0)
-            val strip = Bitmap.createBitmap(
-                screenshot,
-                0,
-                cropTop,
-                screenshot.width,
-                screenshot.height - cropTop,
-            )
-            try {
-                val enlargedStrip = Bitmap.createScaledBitmap(
-                    strip,
-                    strip.width * 3,
-                    strip.height * 3,
-                    true,
-                )
-                try {
-                    for (mode in modes) {
-                        val result = activeEngine.recognize(
-                            OcrInput(enlargedStrip),
-                            OcrOptions(
-                                languageTags = listOf("ja"),
-                                maxRegions = 256,
-                                writingDirection = mode,
-                            ),
-                        )
-                        val text = result.regions.joinToString("") { it.text }
-                            .filterNot(Char::isWhitespace)
-                        Log.i(
-                            "ChaldeaOCR-FGO",
-                            "scope=full-strip; mode=$mode; regions=${result.regions.size}; " +
-                                "recognized=$text; elapsedMs=${result.processingTimeMillis}",
-                        )
-                    }
-                } finally {
-                    enlargedStrip.recycle()
-                }
-            } finally {
-                strip.recycle()
-            }
-
-            for (label in labels) {
-                val padding = 10
-                val left = (label.x - padding).coerceAtLeast(0)
-                val top = (label.y - padding).coerceAtLeast(0)
-                val right = (label.x + label.width + padding).coerceAtMost(screenshot.width)
-                val bottom = (label.y + label.height + padding).coerceAtMost(screenshot.height)
-                val crop = Bitmap.createBitmap(screenshot, left, top, right - left, bottom - top)
-                try {
-                    val enlarged = Bitmap.createScaledBitmap(
-                        crop,
-                        crop.width * 5,
-                        crop.height * 5,
-                        true,
-                    )
-                    try {
-                        for (mode in modes) {
-                            val result = activeEngine.recognize(
-                                OcrInput(enlarged),
-                                OcrOptions(
-                                    languageTags = listOf("ja"),
-                                    maxRegions = 32,
-                                    writingDirection = mode,
-                                ),
-                            )
-                            val recognized = result.regions.joinToString("") { it.text }
-                                .filterNot(Char::isWhitespace)
-                            val matched = label.text in recognized
-                            if (matched) matchesByMode.getValue(mode).add(label.id)
-                            Log.i(
-                                "ChaldeaOCR-FGO",
-                                "scope=label; id=${label.id}; expected=${label.text}; mode=$mode; " +
-                                    "matched=$matched; regions=${result.regions.size}; " +
-                                    "recognized=$recognized; crop=${crop.width}x${crop.height}; " +
-                                    "ocr=${enlarged.width}x${enlarged.height}; " +
-                                    "elapsedMs=${result.processingTimeMillis}",
-                            )
-                        }
-                    } finally {
-                        enlarged.recycle()
-                    }
-                } finally {
-                    crop.recycle()
-                }
-            }
-
-            val bestMode = matchesByMode.maxBy { it.value.size }
+            val score = evaluate(annotations, result.regions)
             Log.i(
                 "ChaldeaOCR-FGO",
-                "summary=individual-labels; bestMode=${bestMode.key}; " +
-                    "matched=${bestMode.value.size}/${labels.size}; " +
-                    "allModes=${matchesByMode.entries.joinToString("; ") { "${it.key}=${it.value.size}" }}",
+                "engine=Tesseract4Android-4.9.0; fixture=${manifest.optString("sample_id")}; " +
+                    "source=${screenshot.width}x${screenshot.height}; predictions=${result.regions.size}; " +
+                    "targetExact=${score.targetHits}/${score.targetCount}; " +
+                    "regionTP=${score.tp}; regionFP=${score.fp}; regionFN=${score.fn}; " +
+                    "regionPrecision=${"%.4f".format(java.util.Locale.ROOT, score.precision)}; " +
+                    "regionRecall=${"%.4f".format(java.util.Locale.ROOT, score.recall)}; " +
+                    "annotatedRegionCER=${"%.4f".format(java.util.Locale.ROOT, score.cer)}; " +
+                    "elapsedMs=${result.processingTimeMillis}; " +
+                    "raw=${result.regions.joinToString(" | ") { it.text }}",
             )
-            // Diagnostic benchmark only: Tesseract is retained as a comparison/fallback
-            // engine, not the acceptance engine for this FGO UI fixture. A known 0/7
-            // result must remain visible in logs without blocking the PaddleOCR CI gate.
+            // Diagnostic only: Tesseract is retained as a comparison baseline.
         } finally {
             engine?.close()
-            source?.recycle()
+            bitmap?.recycle()
             root.deleteRecursively()
         }
+    }
+
+    private data class Score(
+        val targetHits: Int,
+        val targetCount: Int,
+        val tp: Int,
+        val fp: Int,
+        val fn: Int,
+        val cer: Double,
+    ) {
+        val precision: Double get() = if (tp + fp == 0) 0.0 else tp.toDouble() / (tp + fp)
+        val recall: Double get() = if (tp + fn == 0) 0.0 else tp.toDouble() / (tp + fn)
+    }
+
+    private fun readAnnotations(manifest: JSONObject): List<Annotation> {
+        val source = manifest.getJSONArray("annotations")
+        return (0 until source.length()).map { index ->
+            val item = source.getJSONObject(index)
+            val box = item.getJSONArray("bbox")
+            require(box.length() == 4)
+            val x = box.getInt(0)
+            val y = box.getInt(1)
+            Annotation(
+                item.getString("id"),
+                item.getString("text"),
+                TextBounds(x, y, x + box.getInt(2), y + box.getInt(3)),
+            )
+        }
+    }
+
+    private fun evaluate(annotations: List<Annotation>, predictions: List<TextRegion>): Score {
+        val target = annotations.filter { it.id.startsWith("nav_") }
+        val allText = normalize(predictions.joinToString("") { it.text })
+        val hits = target.count { normalize(it.text) in allText }
+        val remaining = predictions.indices.toMutableSet()
+        val pairs = mutableMapOf<String, Int>()
+        var tp = 0
+        for (annotation in annotations.sortedWith(compareBy<Annotation> { it.bounds.top }.thenBy { it.bounds.left })) {
+            val best = remaining.map { it to iou(annotation.bounds, predictions[it].bounds) }
+                .maxByOrNull { it.second }
+            if (best != null && best.second >= 0.10) {
+                pairs[annotation.id] = best.first
+                remaining.remove(best.first)
+                if (best.second >= 0.50) tp++
+            }
+        }
+        val ordered = annotations.sortedWith(compareBy<Annotation> { it.bounds.top }.thenBy { it.bounds.left })
+        val expected = normalize(ordered.joinToString("") { it.text })
+        val observed = buildString {
+            ordered.forEach { pairs[it.id]?.let { index -> append(predictions[index].text) } }
+            remaining.sortedBy { predictions[it].bounds.top * 10000 + predictions[it].bounds.left }
+                .forEach { append(predictions[it].text) }
+        }.let(::normalize)
+        return Score(hits, target.size, tp, predictions.size - tp, annotations.size - tp, cer(expected, observed))
+    }
+
+    private fun normalize(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFKC).filterNot(Char::isWhitespace)
+
+    private fun iou(a: TextBounds, b: TextBounds): Double {
+        val width = (minOf(a.right, b.right) - maxOf(a.left, b.left)).coerceAtLeast(0)
+        val height = (minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)).coerceAtLeast(0)
+        val intersection = width.toLong() * height
+        if (intersection == 0L) return 0.0
+        val union = a.width.toLong() * a.height + b.width.toLong() * b.height - intersection
+        return intersection.toDouble() / union.toDouble()
+    }
+
+    private fun cer(expected: String, actual: String): Double {
+        val a = expected.codePoints().toArray()
+        val b = actual.codePoints().toArray()
+        if (a.isEmpty()) return if (b.isEmpty()) 0.0 else 1.0
+        var previous = IntArray(b.size + 1) { it }
+        for (i in a.indices) {
+            val current = IntArray(b.size + 1)
+            current[0] = i + 1
+            for (j in b.indices) {
+                val cost = if (a[i] == b[j]) 0 else 1
+                current[j + 1] = minOf(previous[j + 1] + 1, current[j] + 1, previous[j] + cost)
+            }
+            previous = current
+        }
+        return previous[b.size].toDouble() / a.size
     }
 }
