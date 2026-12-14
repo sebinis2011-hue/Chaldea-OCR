@@ -18,10 +18,10 @@ This roadmap is provisional. A stage is complete only when its acceptance criter
 
 ## Stage 1 — OCR proof of concept
 
-- [ ] Evaluate candidate local OCR engines and their Android integration.
-- [ ] Verify licenses for engine, Android wrapper, native dependencies, and language data.
+- [x] Add experimental Tesseract and PaddleOCR Android adapters behind the provisional engine API.\n- [ ] Compare candidate engines on a fixed, representative image corpus.
+- [ ] Complete redistribution review for engines, Android wrappers, native dependencies, and language/model data.
 - [ ] Select Japanese and English language-data paths (`jpn`, optional `jpn_vert`, and `eng` for the Tesseract candidate).
-- [ ] Recognize a fixed set of sample images.
+- [ ] Execute the checked-in Android instrumentation smoke tests and retain their reports.\n- [ ] Recognize a fixed set of representative FGO JP/NA sample images.
 - [ ] Record accuracy, latency, memory, and APK-size baselines.
 
 **Exit criteria:** a repeatable local OCR demo with documented limitations.
@@ -36,7 +36,7 @@ This roadmap is provisional. A stage is complete only when its acceptance criter
 - [x] Document single-call-per-engine-instance concurrency expectations and close semantics (adapter validation pending).
 - [x] Add affine coordinate transform utilities and regression tests.
 - [x] Add initial Bitmap lifecycle/hardware instrumentation tests (CI result pending).
-- [ ] Document a minimal consumer integration.
+- [ ] Document and verify a minimal downstream consumer integration, including how private-repository access or published artifacts will be handled.
 
 **Exit criteria:** a separate sample Android app can call the library without depending on engine-specific APIs.
 
