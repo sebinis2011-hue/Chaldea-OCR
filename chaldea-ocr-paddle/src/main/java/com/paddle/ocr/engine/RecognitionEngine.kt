@@ -31,18 +31,24 @@ class RecognitionEngine(
         val inputShape: List<Int>,
     )
 
-    fun recognize(crops: List<Mat>): RecognitionResult {
+    fun recognize(
+        crops: List<Mat>,
+        cancellationCheck: () -> Unit = {},
+    ): RecognitionResult {
         // Preprocess
+        cancellationCheck()
         val preStart = System.currentTimeMillis()
         val preResult = RecPreprocessor.preprocessBatch(crops)
         val preprocessMs = System.currentTimeMillis() - preStart
 
         // Inference
+        cancellationCheck()
         val infStart = System.currentTimeMillis()
         val (outputData, outputShape) = ortManager.runRecognition(preResult.tensorData, preResult.shape)
         val inferenceMs = System.currentTimeMillis() - infStart
 
         // Postprocess (CTC decode)
+        cancellationCheck()
         val postStart = System.currentTimeMillis()
         val decoded = CTCDecoder.decode(outputData, outputShape, characterList)
         val postprocessMs = System.currentTimeMillis() - postStart
