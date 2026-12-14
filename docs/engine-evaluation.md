@@ -122,3 +122,15 @@ Tesseract4Android remains experimental until it:
 6. Passes full transitive license, ABI, and native-binary review.
 
 If it fails the game-font or small-text accuracy gate, compare another engine rather than silently lowering the acceptance criteria.
+
+
+## Latest negative results — 2026-12-14
+
+The most recent completed Android emulator run on PR #6 produced two important Tesseract failures:
+
+- The real FGO JP Terminal fixture recognized **0 of 7** target navigation labels. The raw outputs include substantial kana/kanji substitutions and omissions even after per-label cropping and 5× scaling. Tesseract remains a useful English/synthetic baseline, but it is not currently acceptable as the FGO JP UI engine.
+- The vertical synthetic Japanese fixture expected `日本語の練習`, but the model returned `日本謝の久習`. Vertical Japanese remains experimental and this test must stay visible until its model/preprocessing or fixture is improved.
+
+The same CI run also revealed a separate Paddle preprocessing bug: OpenCV Java `Mat.get(float[])` reports bytes copied, while the adapter compared the result with the number of float elements. That blocked both detector and recognizer preprocessing before the OCR model could run. The check now uses the byte count. Paddle's actual FGO recognition accuracy is still unknown until the next CI run completes the detector stage and reports per-label matches.
+
+These results are failure evidence, not engine rankings. Do not switch the default engine or weaken the accuracy gate based on the current data.
