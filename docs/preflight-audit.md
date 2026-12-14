@@ -142,3 +142,40 @@ The following issues were identified in the current feature branch and patched. 
 5. Run on the target ARM64 phone and record cold/warm latency, peak Java heap, native heap, and battery/thermal behavior.
 6. Only after the above, decide whether PP-OCRv6 Small should become the default engine or whether Tesseract remains the fallback.
 
+
+
+## CI root-cause update — 2026-12-14, PR #6 head `01a793e`
+
+The latest completed Android CI run (`49362856882`, push; `49362868141`, pull request) built the core, Paddle module, demo APK and AARs successfully and passed both 16 KB native alignment checks. The instrumentation stage failed for code/test reasons, not a Gradle compilation failure.
+
+### Confirmed failures from the uploaded instrumentation XML and logcat
+
+| Module / test | Result | Evidence |
+|---|---|---|
+| Tesseract real FGO JP navigation fixture | 0/7 labels | Per-label log shows Japanese menu strings misrecognized or missed in both PSM modes. |
+| Tesseract vertical Japanese smoke test | Failed | Expected `日本語` or `練習`; actual output was `日本謝の久習`. |
+| Paddle synthetic Japanese smoke test | Failed before detector inference | Detector preprocessing threw while copying a float channel from OpenCV Mat. |
+| Paddle real FGO JP fixture | Failed before detector inference | Same detector preprocessing exception. |
+| Paddle recognition preprocessing test | Failed | Same incorrect OpenCV Mat.get return-count assertion in the recognition tensor path. |
+
+### Root cause fixed in this revision
+
+OpenCV Java `Mat.get(row, col, float[])` returns the number of **bytes** copied, not the number of float elements. The detector and recognizer compared that return value with the float-array element count. For a `CV_32F` single-channel plane, a complete copy returns `array.size * 4`, so the old check rejected a successful copy and prevented PaddleOCR from reaching ONNX inference.
+
+- Corrected both checks to validate the byte count using `java.lang.Float.BYTES`.
+- Expanded the exception message to include copied bytes, expected bytes, shape and Mat type.
+- Added an Android instrumentation test for detector tensor dimensions, BGR channel order, normalization and finite values.
+- The existing recognition-preprocessor instrumentation test already asserts channel order and narrow-crop padding, and now exercises the corrected byte-count check.
+
+This diagnosis is backed by the OpenCV Java binding and native implementation: `Mat.get(float[])` passes the float element count to JNI, while `mat_copy_data<T>` computes and returns `count * sizeof(T)` bytes. See [OpenCV Mat.java](https://github.com/opencv/opencv/blob/master/modules/core/misc/java/src/java/core%2BMat.java) and [OpenCV Mat.cpp](https://github.com/opencv/opencv/blob/5.x/modules/java/generator/src/cpp/Mat.cpp).
+
+### Still open after the tensor-copy fix
+
+1. Re-run the full instrumentation suite. The fix has been committed, but must not be called validated until a fresh emulator run passes.
+2. Tesseract's FGO screenshot accuracy remains a demonstrated failure; do not promote Tesseract as the Japanese game UI engine.
+3. Tesseract vertical Japanese remains a separate demonstrated synthetic-fixture failure. Keep vertical recognition experimental until the fixture or model profile is corrected without weakening its expected text.
+4. Paddle's real FGO accuracy is unknown until detector preprocessing completes and the shared screenshot test emits its per-label recognition log.
+5. The emulator log briefly reports `adb: device offline` during boot, but later instrumentation executes. Treat this as a transient emulator startup warning, not the root cause of the reported assertion and preprocessing failures.
+6. No physical ARM64 performance, native-heap, thermal or battery measurement has been made.
+
+Do not change the 3-of-7 FGO accuracy gate or convert failed OCR assertions into success merely to make CI green.
