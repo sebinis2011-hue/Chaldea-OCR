@@ -30,7 +30,7 @@ Official model source: https://github.com/tesseract-ocr/tessdata_fast
 
 - `eng.traineddata`: English for FGO NA.
 - `jpn.traineddata`: Japanese baseline for FGO JP.
-- `jpn_vert.traineddata`: separate vertical-writing experiment only if required by the benchmark corpus.
+- `jpn_vert.traineddata`: the vertical-writing model used with `PSM_SINGLE_BLOCK_VERT_TEXT` for the explicit vertical profile. The horizontal `jpn` model may load it as a secondary model when it is present in the same `tessdata` directory.
 
 The official tessdata_fast repository is Apache-2.0. The upstream project notes that `jpn` can load `jpn_vert` as a secondary model. Validate this behavior against the exact pinned model commit before deciding whether the separate vertical file must be installed.
 
@@ -38,12 +38,13 @@ Models are deliberately not bundled and are not downloaded by the adapter. The h
 
 ### Reproducible CI smoke-test fixtures
 
-The Android instrumentation workflow downloads only the two models needed for the recognition smoke tests from the immutable `tessdata_fast` commit `87416418657359cb625c412a48b6e1d6d41c29bd`. It verifies SHA-256 before the test APK is built. The downloaded files live only in the CI workspace and are excluded from Git; they are not packaged in the library AAR.
+The Android instrumentation workflow downloads the English, Japanese, and Japanese-vertical models needed for the recognition smoke tests from the immutable `tessdata_fast` commit `87416418657359cb625c412a48b6e1d6d41c29bd`. It verifies SHA-256 before the test APK is built. The downloaded files live only in the CI workspace and are excluded from Git; they are not packaged in the library AAR.
 
 | Model | SHA-256 |
 |---|---|
 | `eng.traineddata` | `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` |
 | `jpn.traineddata` | `1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d` |
+| `jpn_vert.traineddata` | `bf1e2640954691797e2dc14f38533e601b59ee37958698ae0f0b81dc6f09c71b` |
 
 The tests render controlled English and Japanese text into Android bitmaps, run the actual native engine, and assert recognized text plus valid word bounds. This is a runtime smoke test, not a representative FGO screenshot accuracy benchmark.
 
