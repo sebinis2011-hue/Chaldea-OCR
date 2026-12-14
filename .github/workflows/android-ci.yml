@@ -156,9 +156,11 @@ jobs:
           mkdir -p chaldea-ocr/src/androidTest/assets/fixtures
           mkdir -p chaldea-ocr-paddle/src/androidTest/assets/fixtures
           cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.json chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.json
           cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
           cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.json chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.json
           test -s chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          test -s chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.json
           test -s chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
           test -s chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.json
 
