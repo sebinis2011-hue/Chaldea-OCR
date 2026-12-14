@@ -48,29 +48,31 @@ class OCREngine(
         recognitionEngine = RecognitionEngine(ortManager, configured.characterList)
     }
 
-    fun run(bitmap: Bitmap): OCREngineResult {
+    fun run(bitmap: Bitmap, maxRegions: Int = Int.MAX_VALUE): OCREngineResult {
+        require(maxRegions > 0) { "maxRegions must be greater than zero." }
         val srcMat = BitmapUtils.bitmapToBGRMat(bitmap)
-        return runWithOwnedMat(srcMat)
+        return runWithOwnedMat(srcMat, maxRegions)
     }
 
-    fun run(imageBytes: ByteArray): OCREngineResult {
+    fun run(imageBytes: ByteArray, maxRegions: Int = Int.MAX_VALUE): OCREngineResult {
+        require(maxRegions > 0) { "maxRegions must be greater than zero." }
         val srcMat = BitmapUtils.imdecodeBGR(imageBytes)
         if (srcMat.empty()) {
             srcMat.release()
             throw OCRError.InvalidImage()
         }
-        return runWithOwnedMat(srcMat)
+        return runWithOwnedMat(srcMat, maxRegions)
     }
 
-    private fun runWithOwnedMat(srcMat: org.opencv.core.Mat): OCREngineResult {
+    private fun runWithOwnedMat(srcMat: org.opencv.core.Mat, maxRegions: Int): OCREngineResult {
         return try {
-            run(srcMat)
+            run(srcMat, maxRegions)
         } finally {
             srcMat.release()
         }
     }
 
-    private fun run(srcMat: org.opencv.core.Mat): OCREngineResult {
+    private fun run(srcMat: org.opencv.core.Mat, maxRegions: Int): OCREngineResult {
         val totalStart = System.currentTimeMillis()
         val detResult = detectionEngine.detect(srcMat)
         val boxes = detResult.boxes
@@ -92,7 +94,8 @@ class OCREngine(
         }
 
         // 2. Sort boxes
-        val sortedBoxes = BoxSorter.sortInReadingOrder(boxes)
+        // Bound crop creation and recognition work before it reaches ONNX.
+        val sortedBoxes = BoxSorter.sortInReadingOrder(boxes).take(maxRegions)
 
         // 3. Crop and recognize text regions
         var totalRecPreMs = 0L
@@ -130,6 +133,16 @@ class OCREngine(
                     recInputShapes.add(batchResult.inputShape)
                     if (batchSize == 1) {
                         perLineRecMs.add(batchResult.timeMs)
+                    }
+
+                    if (batchResult.texts.size != batchBoxIndices.size) {
+                        throw OCRError.InferenceFailed(
+                            "recognition",
+                            IllegalStateException(
+                                "Recognizer returned ${batchResult.texts.size} texts for " +
+                                    "${batchBoxIndices.size} crops.",
+                            ),
+                        )
                     }
 
                     for (j in batchResult.texts.indices) {
