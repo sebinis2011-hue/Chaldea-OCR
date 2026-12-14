@@ -200,20 +200,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           emulator-boot-timeout: 1200
           script: |
-            ocr_exit=0
-            paddle_exit=0
-
-            ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest || ocr_exit=$?
-            adb logcat -d > ocr-instrumentation-logcat.txt
-
-            ./gradlew --no-daemon --stacktrace :chaldea-ocr-paddle:connectedDebugAndroidTest || paddle_exit=$?
-            adb logcat -d > paddle-instrumentation-logcat.txt
-
-            echo "Tesseract instrumentation exit code: $ocr_exit"
-            echo "PaddleOCR instrumentation exit code: $paddle_exit"
-            if [ "$ocr_exit" -ne 0 ] || [ "$paddle_exit" -ne 0 ]; then
-              exit 1
-            fi
+            ocr_exit=0; paddle_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest || ocr_exit=$?; adb logcat -d > ocr-instrumentation-logcat.txt; ./gradlew --no-daemon --stacktrace :chaldea-ocr-paddle:connectedDebugAndroidTest || paddle_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; echo "Tesseract instrumentation exit code: $ocr_exit"; echo "PaddleOCR instrumentation exit code: $paddle_exit"; test "$ocr_exit" -eq 0 -a "$paddle_exit" -eq 0
 
       - name: Upload Android instrumentation reports and logcat
         if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen')
