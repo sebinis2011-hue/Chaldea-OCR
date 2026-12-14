@@ -10,7 +10,7 @@ The library is designed to run locally on the device. A network connection or pa
 
 **Experimental Tesseract and PaddleOCR adapters; not production-ready.** The current feature branch contains Tesseract4Android 4.9.0 and PP-OCRv6 Small through ONNX Runtime. CI pins model revisions and checks their hashes. Tests now include synthetic Japanese/English inputs, Tesseract vertical Japanese, and the same real FGO JP screenshot for both OCR engines.
 
-The real FGO screenshot is an accuracy gate, not proof of general game-text accuracy. Earlier Tesseract results failed the first full-strip test; the revised per-label test and new Paddle comparison are awaiting CI validation. No physical ARM64 benchmark has yet established latency, peak memory, battery impact, or production readiness.
+The real FGO screenshot is an accuracy gate, not proof of general game-text accuracy. The latest completed emulator run found Tesseract at 0/7 FGO navigation labels and a vertical Japanese fixture mismatch. It also exposed an OpenCV Mat.get byte-count check that stopped PaddleOCR before inference; that preprocessing defect has now been corrected and the next CI run must verify it. No physical ARM64 benchmark has yet established latency, peak memory, battery impact, or production readiness.
 
 ## Goals
 
