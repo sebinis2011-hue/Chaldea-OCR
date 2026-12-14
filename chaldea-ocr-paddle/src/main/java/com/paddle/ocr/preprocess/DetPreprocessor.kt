@@ -60,12 +60,22 @@ object DetPreprocessor {
         require(!source.empty()) { "Detection input image cannot be empty." }
         val originalHeight = source.rows()
         val originalWidth = source.cols()
+        require(imgMode.equals("BGR", ignoreCase = true) ||
+            imgMode.equals("RGB", ignoreCase = true)) {
+            "Unsupported detector image mode: $imgMode"
+        }
+        var convertedInput: Mat? = null
         val input = if (imgMode.equals("RGB", ignoreCase = true)) {
-            Mat().also { Imgproc.cvtColor(source, it, Imgproc.COLOR_BGR2RGB) }
-        } else {
-            require(imgMode.equals("BGR", ignoreCase = true)) {
-                "Unsupported detector image mode: $imgMode"
+            val converted = Mat()
+            try {
+                Imgproc.cvtColor(source, converted, Imgproc.COLOR_BGR2RGB)
+                convertedInput = converted
+                converted
+            } catch (error: Throwable) {
+                converted.release()
+                throw error
             }
+        } else {
             source
         }
         var resized: Mat? = null
@@ -108,7 +118,7 @@ object DetPreprocessor {
                 originalW = originalWidth,
             )
         } finally {
-            if (input !== source) input.release()
+            convertedInput?.release()
             resized?.release()
             floatMat.release()
             channels.forEach { it.release() }
