@@ -54,7 +54,11 @@ class TesseractOcrEngine(
                     // Tesseract4Android documents stop() as interrupting getHOCRText(),
                     // not getUTF8Text(). Keep this callback independent of this monitor:
                     // recognize() is synchronized while native recognition is running.
-                    runCatching { engine.stop() }
+                    try {
+                        engine.stop()
+                    } catch (_: Exception) {
+                        // Best-effort interruption; fatal JVM errors are not swallowed.
+                    }
                 }
                 cancellationSignal?.setOnCancelListener(listener)
                 try {
@@ -162,9 +166,16 @@ class TesseractOcrEngine(
 
         val initialized = try {
             engine.init(dataParent.absolutePath.trimEnd(File.separatorChar) + File.separator, model, TessBaseAPI.OEM_LSTM_ONLY)
-        } catch (error: RuntimeException) {
+        } catch (error: Throwable) {
             discardEngine(engine)
-            throw OcrException(OcrErrorCode.ENGINE_INITIALIZATION_FAILED, "Could not initialize Tesseract model '$model'.", error)
+            if (error is RuntimeException) {
+                throw OcrException(
+                    OcrErrorCode.ENGINE_INITIALIZATION_FAILED,
+                    "Could not initialize Tesseract model '$model'.",
+                    error,
+                )
+            }
+            throw error
         }
         if (!initialized) {
             discardEngine(engine)
@@ -188,7 +199,11 @@ class TesseractOcrEngine(
             api = null
             loadedModel = null
         }
-        runCatching { engine.recycle() }
+        try {
+            engine.recycle()
+        } catch (_: Exception) {
+            // Keep the original initialization failure; do not swallow fatal JVM errors.
+        }
     }
 
     private fun collectWordRegions(
