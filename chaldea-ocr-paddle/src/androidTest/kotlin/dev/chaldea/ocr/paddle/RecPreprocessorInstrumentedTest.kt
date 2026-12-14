@@ -54,10 +54,12 @@ class RecPreprocessorInstrumentedTest {
         var horizontal: Mat? = null
         var vertical: Mat? = null
         try {
-            horizontal = QuadTextCrop.crop(image, box, OcrWritingDirection.HORIZONTAL)
-            vertical = QuadTextCrop.crop(image, box, OcrWritingDirection.VERTICAL)
-            assertTrue(horizontal.rows() > horizontal.cols())
-            assertTrue(vertical.cols() > vertical.rows())
+            val horizontalCrop = QuadTextCrop.crop(image, box, OcrWritingDirection.HORIZONTAL)
+            horizontal = horizontalCrop
+            val verticalCrop = QuadTextCrop.crop(image, box, OcrWritingDirection.VERTICAL)
+            vertical = verticalCrop
+            assertTrue(horizontalCrop.rows() > horizontalCrop.cols())
+            assertTrue(verticalCrop.cols() > verticalCrop.rows())
         } finally {
             horizontal?.release()
             vertical?.release()
