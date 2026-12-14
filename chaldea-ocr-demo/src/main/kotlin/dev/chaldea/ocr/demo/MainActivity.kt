@@ -189,16 +189,27 @@ class MainActivity : Activity() {
                 } finally {
                     engine.close()
                 }
-                val lines = result.regions.mapIndexed { index, region ->
-                    (index + 1).toString() + ". " + region.text +
-                        "  [" + region.bounds.left + "," + region.bounds.top +
-                        " - " + region.bounds.right + "," + region.bounds.bottom + "]"
+                val groups = GameTextLayout.group(result)
+                val groupLines = groups.flatMap { group ->
+                    val heading = when (group.kind) {
+                        GameTextKind.DIALOGUE -> "DIÁLOGO"
+                        GameTextKind.LOCATION -> "LUGARES / HISTORIA"
+                        GameTextKind.UI -> "INTERFAZ"
+                        GameTextKind.OTHER -> "OTRO / REVISAR"
+                    }
+                    listOf("[$heading · ${group.regions.size}]") +
+                        group.regions.mapIndexed { index, region ->
+                            "  ${index + 1}. ${region.text}  [" +
+                                region.bounds.left + "," + region.bounds.top +
+                                " - " + region.bounds.right + "," + region.bounds.bottom + "]"
+                        }
                 }
                 val report = "Imagen: " + result.imageWidth + " × " + result.imageHeight +
                     "\nRegiones: " + result.regions.size +
+                    "\nGrupos: " + groups.size +
                     "\nTiempo OCR: " + (result.processingTimeMillis ?: -1) + " ms" +
                     "\nMotor: " + result.engineId + "\n\n" +
-                    if (lines.isEmpty()) "(No se detectó texto.)" else lines.joinToString("\n")
+                    if (groupLines.isEmpty()) "(No se detectó texto.)" else groupLines.joinToString("\n")
                 runOnUiThread {
                     status.text = "Reconocimiento terminado."
                     output.text = report
