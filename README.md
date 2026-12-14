@@ -12,6 +12,18 @@ The library is designed to run locally on the device. A network connection or pa
 
 The real FGO screenshot is a narrow regression fixture, not proof of general game-text accuracy. In the latest completed Android CI run for PR #6 (head `10f1d463`), PP-OCRv6 Small recognized 5/7 target navigation labels and passed its instrumentation test; Tesseract recognized 0/7 labels and remains diagnostic for this FGO UI. The Tesseract vertical Japanese smoke test passed in that run. These results establish an initial comparison on one screenshot only. No physical ARM64 benchmark has yet established latency, peak memory, battery impact, or production readiness.
 
+
+## ChaldeaTranslator bridge
+
+The demo app now includes an optional local bridge to ChaldeaTranslator:
+- PP-OCRv6 recognizes the selected screenshot on-device.
+- The demo sends at most 32 non-empty text regions, their confidence, and original-image bounding boxes to ChaldeaTranslator's local `POST /v1/translate/ocr` endpoint.
+- The screenshot itself is never uploaded.
+- Translations are displayed beside their source text and coordinates.
+- The API key is stored in the demo app's private preferences. Cleartext HTTP is permitted only for loopback hosts.
+
+This is an end-to-end screenshot-to-translation prototype, not yet a floating overlay or continuous screen capture. See [the integration guide](docs/chaldea-translator-integration.md) for setup and limitations. The Translator API changes are maintained in the separate [ChaldeaTranslator repository](https://github.com/sebinis2011-hue/Chaldeatranslator).
+
 ## Goals
 
 - Run OCR locally on Android.
