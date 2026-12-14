@@ -194,8 +194,8 @@ class FgoJpScreenshotInstrumentedTest {
             exactTargetMatches = targetTextHits,
             targetCount = targetAnnotations.size,
             regionTruePositives = truePositives,
-            regionFalsePositives = available.size,
-            regionFalseNegatives = falseNegatives,
+            regionFalsePositives = predictions.size - truePositives,
+            regionFalseNegatives = annotations.size - truePositives,
             cer = cer,
             matchedIds = matchedIds,
         )
