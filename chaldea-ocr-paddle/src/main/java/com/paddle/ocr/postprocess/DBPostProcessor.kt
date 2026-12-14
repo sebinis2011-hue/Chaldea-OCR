@@ -76,34 +76,55 @@ object DBPostProcessor {
         val scaleY = originalH.toDouble() / pH
         val normalizedScoreMode = scoreMode.lowercase()
 
-        val rawProb = Mat(pH, pW, CvType.CV_32FC1)
-        val mask = Mat(pH, pW, CvType.CV_8UC1)
+        val rawProb = Mat()
+        var mask: Mat? = null
         val contours = mutableListOf<MatOfPoint>()
-        val hierarchy = Mat()
-        var contourMask = mask
+        var hierarchy: Mat? = null
+        var contourMask: Mat? = null
 
         return try {
+            rawProb.create(pH, pW, CvType.CV_32FC1)
+            val maskMat = Mat(pH, pW, CvType.CV_8UC1)
+            mask = maskMat
+            val hierarchyMat = Mat()
+            hierarchy = hierarchyMat
+
             rawProb.put(0, 0, pred)
             val threshMat = Mat()
             try {
                 Imgproc.threshold(rawProb, threshMat, thresh.toDouble(), 255.0, Imgproc.THRESH_BINARY)
-                threshMat.convertTo(mask, CvType.CV_8UC1)
+                threshMat.convertTo(maskMat, CvType.CV_8UC1)
             } finally {
                 threshMat.release()
             }
 
-            contourMask = if (useDilation) {
+            val activeContourMask = if (useDilation) {
                 val kernel = Mat.ones(2, 2, CvType.CV_8UC1)
+                var dilated: Mat? = null
                 try {
-                    Mat().also { Imgproc.dilate(mask, it, kernel) }
+                    val dilatedMat = Mat()
+                    dilated = dilatedMat
+                    Imgproc.dilate(maskMat, dilatedMat, kernel)
+                    dilated = null
+                    dilatedMat
+                } catch (error: Throwable) {
+                    dilated?.release()
+                    throw error
                 } finally {
                     kernel.release()
                 }
             } else {
-                mask
+                maskMat
             }
+            contourMask = activeContourMask
 
-            Imgproc.findContours(contourMask, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+            Imgproc.findContours(
+                activeContourMask,
+                contours,
+                hierarchyMat,
+                Imgproc.RETR_LIST,
+                Imgproc.CHAIN_APPROX_SIMPLE,
+            )
             val boxes = mutableListOf<OCRBox>()
             val numContours = minOf(contours.size, maxCandidates)
             for (index in 0 until numContours) {
@@ -163,12 +184,12 @@ object DBPostProcessor {
             }
             boxes
         } finally {
-            hierarchy.release()
-            if (contourMask !== mask) {
-                contourMask.release()
+            hierarchy?.release()
+            if (contourMask != null && contourMask !== mask) {
+                contourMask?.release()
             }
             contours.forEach { it.release() }
-            mask.release()
+            mask?.release()
             rawProb.release()
         }
     }
