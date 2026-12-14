@@ -113,7 +113,7 @@ Do not declare an engine "good" based on a few hand-picked screenshots. Publish 
 
 ## Implemented screenshot-scoring protocol
 
-The Android instrumentation test for the FGO Terminal fixture now reads the JSON annotation manifest staged by CI. The seven navigation targets are selected by their stable `nav_*` annotation IDs; their expected text and bounding boxes are no longer duplicated in the test source.
+The Android instrumentation tests for both Tesseract and PP-OCRv6 Small now read the same JSON annotation manifest staged by CI. The seven navigation targets are selected by their stable `nav_*` annotation IDs; expected text and bounding boxes are no longer duplicated in either engine test.
 
 The test reports three independent signals:
 
@@ -123,7 +123,7 @@ The test reports three independent signals:
 
 CER is currently an **annotated-region CER**, not a full-page transcription score: only text covered by the human annotation manifest participates. It is useful for tracking the current fixture, but a broader corpus must annotate dialogue, battle, event, and other screen types before general accuracy claims are appropriate. The IoU thresholds and reading-order heuristic are explicit benchmark conventions and may be refined only with versioned evaluation changes, not to make a failing engine appear better.
 
-The workflow copies both the screenshot and its JSON manifest into the Paddle instrumentation assets. The test checks image dimensions against the manifest before inference, then logs engine, fixture ID, prediction count, exact navigation hits, TP/FP/FN, precision, recall, annotated-region CER, latency, and raw recognized text.
+The workflow copies the screenshot and JSON manifest into both engines' instrumentation assets. Each test checks image dimensions against the manifest before inference, then logs engine, fixture ID, prediction count, exact navigation hits, TP/FP/FN, precision, recall, annotated-region CER, latency, and raw recognized text. Tesseract remains diagnostic and has no accuracy pass threshold; the Paddle test retains the provisional 5/7 text-hit gate.
 
 ## Decision gate
 
