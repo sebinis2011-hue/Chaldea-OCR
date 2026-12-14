@@ -124,6 +124,22 @@ class FgoJpScreenshotInstrumentedTest {
         }
     }
 
+    @Test
+    fun scoringUsesUnicodeCodePointsAndIntersectionOverUnion() {
+        assertEquals(1.0 / 3.0, characterErrorRate("日本語", "日本誤"), 0.000001)
+        assertEquals(0.0, characterErrorRate("日本語", "日本語"), 0.0)
+        assertEquals(
+            1.0,
+            intersectionOverUnion(TextBounds(10, 10, 30, 30), TextBounds(10, 10, 30, 30)),
+            0.0,
+        )
+        assertEquals(
+            0.0,
+            intersectionOverUnion(TextBounds(0, 0, 10, 10), TextBounds(20, 20, 30, 30)),
+            0.0,
+        )
+    }
+
     private fun readAnnotations(manifest: JSONObject): List<Annotation> {
         val source = manifest.getJSONArray("annotations")
         return (0 until source.length()).map { index ->
@@ -157,7 +173,6 @@ class FgoJpScreenshotInstrumentedTest {
         val available = predictions.indices.toMutableSet()
         val associated = mutableMapOf<String, Int>()
         var truePositives = 0
-        var falseNegatives = 0
 
         for (annotation in annotations.sortedWith(compareBy<Annotation> { it.bounds.top }.thenBy { it.bounds.left })) {
             val best = available
@@ -166,9 +181,8 @@ class FgoJpScreenshotInstrumentedTest {
             if (best != null && best.second >= 0.10) {
                 associated[annotation.id] = best.first
                 available.remove(best.first)
-                if (best.second >= 0.50) truePositives++ else falseNegatives++
+                if (best.second >= 0.50) truePositives++
             } else {
-                falseNegatives++
             }
         }
 
