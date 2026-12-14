@@ -40,10 +40,10 @@ class FgoJpScreenshotInstrumentedTest {
             instrumentation.context.assets.open("tessdata/jpn.traineddata").use { input ->
                 File(tessdata, "jpn.traineddata").outputStream().use(input::copyTo)
             }
-            source = instrumentation.context.assets.open("fixtures/fgo-jp-terminal.jpg").use {
+            val screenshot = instrumentation.context.assets.open("fixtures/fgo-jp-terminal.jpg").use {
                 BitmapFactory.decodeStream(it)
             } ?: error("Could not decode FGO JP screenshot fixture")
-            val screenshot = source
+            source = screenshot
             val activeEngine = TesseractOcrEngine(tessdata, defaultLanguageTag = "ja")
             engine = activeEngine
 
