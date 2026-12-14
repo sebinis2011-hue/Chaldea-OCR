@@ -111,7 +111,10 @@ class MainActivity : Activity() {
 
     private fun downloadVerified(url: String, destination: File, expectedSha256: String) {
         if (destination.isFile && sha256(destination) == expectedSha256) return
-        check(destination.parentFile?.mkdirs() != false) { "No se pudo crear el directorio del modelo." }
+        val parent = destination.parentFile ?: error("Ruta de modelo inválida.")
+        if (!parent.isDirectory) {
+            check(parent.mkdirs() && parent.isDirectory) { "No se pudo crear el directorio del modelo." }
+        }
         val temporary = File(destination.parentFile, destination.name + ".download")
         temporary.delete()
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -181,8 +184,8 @@ class MainActivity : Activity() {
         worker.execute {
             var bitmap: Bitmap? = null
             try {
-                bitmap = decodeBitmap(uri)
-                val image = bitmap
+                val image = decodeBitmap(uri)
+                bitmap = image
                 val engine = paddleEngine ?: PaddleOcrEngine(PaddleModelFiles(modelRoot)).also {
                     paddleEngine = it
                 }
@@ -233,8 +236,8 @@ class MainActivity : Activity() {
 
     private fun decodeBitmap(uri: Uri): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: error("No se pudo abrir la imagen.")
+        val boundsStream = contentResolver.openInputStream(uri) ?: error("No se pudo abrir la imagen.")
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "La imagen no tiene dimensiones válidas." }
 
         var sampleSize = 1
