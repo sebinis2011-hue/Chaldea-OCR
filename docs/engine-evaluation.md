@@ -1,6 +1,6 @@
 # OCR engine evaluation — Japanese and English game text
 
-Status: Tesseract4Android 4.9.0 is now integrated as an experimental adapter on a dedicated branch. Its dependency coordinates match the upstream 4.9.0 README. It is not yet approved for production use and no language models are bundled.
+Status: Tesseract4Android 4.9.0 and PP-OCRv6 Small are integrated as experimental adapters on the feature branch. Neither is approved for production use. Tesseract is currently a diagnostic comparison for FGO JP UI; PP-OCRv6 Small is the leading candidate based on one real screenshot, but still requires broader corpus and physical-device validation.
 
 ## Initial language requirements
 
@@ -131,6 +131,6 @@ The most recent completed Android emulator run on PR #6 produced two important T
 - The real FGO JP Terminal fixture recognized **0 of 7** target navigation labels. The raw outputs include substantial kana/kanji substitutions and omissions even after per-label cropping and 5× scaling. Tesseract remains a useful English/synthetic baseline, but it is not currently acceptable as the FGO JP UI engine.
 - The vertical synthetic Japanese fixture expected `日本語の練習`, but the model returned `日本謝の久習`. Vertical Japanese remains experimental and this test must stay visible until its model/preprocessing or fixture is improved.
 
-The same CI run also revealed a separate Paddle preprocessing bug: OpenCV Java `Mat.get(float[])` reports bytes copied, while the adapter compared the result with the number of float elements. That blocked both detector and recognizer preprocessing before the OCR model could run. The check now uses the byte count. Paddle's actual FGO recognition accuracy is still unknown until the next CI run completes the detector stage and reports per-label matches.
+The earlier CI run revealed a Paddle preprocessing bug: OpenCV Java `Mat.get(float[])` reports bytes copied, while the adapter compared the result with the number of float elements. The check was corrected to use the byte count. The latest completed Android CI run for PR #6 head `10f1d463` then completed Paddle inference and reported 5/7 target navigation labels on the shared FGO JP screenshot. Tesseract reported 0/7 on that fixture. The Paddle gate is currently a provisional minimum of 5/7; this does not establish broad Japanese OCR accuracy.
 
-These results are failure evidence, not engine rankings. Do not switch the default engine or weaken the accuracy gate based on the current data.
+These results are a single-fixture comparison, not a universal engine ranking. Keep Paddle experimental, retain Tesseract as a diagnostic baseline, and do not claim production readiness until a larger labeled corpus and physical-device measurements are available.
