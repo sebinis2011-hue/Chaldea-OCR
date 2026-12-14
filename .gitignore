@@ -1,0 +1,2 @@
+# Downloaded OCR model fixtures are CI-only and must never be committed.
+chaldea-ocr/src/androidTest/assets/tessdata/*.traineddata

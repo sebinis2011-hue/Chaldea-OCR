@@ -54,6 +54,46 @@ class OcrModelsTest {
     }
 
     @Test
+    fun languageHintsSupportJapaneseAndEnglishBcp47Tags() {
+        val options = OcrOptions(languageTags = listOf(
+            OcrLanguageTags.JAPANESE,
+            "ja-JP",
+            OcrLanguageTags.ENGLISH,
+            "en-US",
+        ))
+        assertEquals(listOf("ja", "ja-JP", "en", "en-US"), options.languageTags)
+    }
+
+    @Test
+    fun writingDirectionCanBeSelectedForJapaneseGameText() {
+        assertEquals(
+            OcrWritingDirection.AUTO,
+            OcrOptions().writingDirection,
+        )
+        assertEquals(
+            OcrWritingDirection.VERTICAL,
+            OcrOptions(
+                languageTags = listOf(OcrLanguageTags.JAPANESE),
+                writingDirection = OcrWritingDirection.VERTICAL,
+            ).writingDirection,
+        )
+        assertEquals(
+            OcrWritingDirection.HORIZONTAL,
+            OcrOptions(
+                languageTags = listOf(OcrLanguageTags.ENGLISH),
+                writingDirection = OcrWritingDirection.HORIZONTAL,
+            ).writingDirection,
+        )
+    }
+
+    @Test
+    fun languageHintsRejectMalformedTags() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OcrOptions(languageTags = listOf("1234"))
+        }
+    }
+
+    @Test
     fun optionsRejectInvalidRegionLimitAndBlankLanguage() {
         assertThrows(IllegalArgumentException::class.java) {
             OcrOptions(maxRegions = 0)

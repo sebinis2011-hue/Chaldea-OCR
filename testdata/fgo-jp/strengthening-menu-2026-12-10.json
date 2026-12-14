@@ -1,0 +1,31 @@
+{
+  "id": "fgo-jp-strengthening-menu-2026-12-10",
+  "source_file": "Screenshot_20261210_164311_com.aniplex.fategrandorder.jpg",
+  "source_library_asset": "libfile_c513dc3d2de481918abce3170cf94239",
+  "game": "Fate/Grand Order",
+  "language": "ja",
+  "screen": "Enhancement / Strengthening menu",
+  "image_size": {
+    "width": 1608,
+    "height": 720
+  },
+  "expected_ui_text": [
+    "閉じる",
+    "強化",
+    "サーヴァント強化",
+    "サーヴァントスキル強化",
+    "概念礼装強化＆進化",
+    "霊基再臨（サーヴァント進化）",
+    "ヘルプ",
+    "MENU",
+    "113",
+    "133"
+  ],
+  "expected_classification": "UI",
+  "notes": [
+    "Golden text was transcribed from the original Library screenshot by visual inspection.",
+    "The current regression test exercises classification using representative text regions and coordinates.",
+    "This manifest is not evidence that an OCR engine has recognized the screenshot.",
+    "The original image is retained in the user's ChatGPT Library and is not copied into this repository."
+  ]
+}

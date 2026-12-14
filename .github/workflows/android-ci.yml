@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen]
   pull_request:
-    branches: [main]
+    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 55
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -38,8 +38,189 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.6.0"
 
       - name: Run checks and build debug/release libraries
-        run: gradle --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease
+        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease :chaldea-ocr-paddle:check :chaldea-ocr-paddle:assembleDebug :chaldea-ocr-paddle:assembleRelease :chaldea-ocr-demo:assembleDebug
+
+      - name: Verify official OpenCV native ELF alignment
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import re
+          import subprocess
+          import tempfile
+          import zipfile
+
+          candidates = glob.glob(os.path.expanduser(
+              "~/.gradle/caches/modules-2/files-2.1/org.opencv/opencv/5.1.0/*/opencv-5.1.0.aar"
+          ))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one OpenCV 5.1.0 AAR, found: {candidates}")
+
+          required_abis = {"arm64-v8a", "x86_64"}
+          with tempfile.TemporaryDirectory() as tmp:
+              with zipfile.ZipFile(candidates[0]) as aar:
+                  native_entries = [
+                      name for name in aar.namelist()
+                      if name.startswith("jni/") and name.endswith(".so")
+                  ]
+                  present_abis = {name.split("/")[1] for name in native_entries}
+                  missing = required_abis - present_abis
+                  if missing:
+                      raise SystemExit(f"OpenCV AAR is missing required ABIs: {sorted(missing)}")
+                  aar.extractall(tmp)
+
+              checked = 0
+              for abi in sorted(required_abis):
+                  for root, _, files in os.walk(os.path.join(tmp, "jni", abi)):
+                      for filename in files:
+                          if not filename.endswith(".so"):
+                              continue
+                          path = os.path.join(root, filename)
+                          output = subprocess.check_output(
+                              ["readelf", "-lW", path], text=True
+                          )
+                          alignments = []
+                          for line in output.splitlines():
+                              fields = line.split()
+                              if fields and fields[0] == "LOAD":
+                                  alignments.append(int(fields[-1], 16))
+                          if not alignments:
+                              raise SystemExit(f"No PT_LOAD segments found in {path}")
+                          if min(alignments) < 0x4000:
+                              raise SystemExit(
+                                  f"16 KB page alignment check failed: {abi}/{filename}: "
+                                  f"{[hex(value) for value in alignments]}"
+                              )
+                          print(f"PASS {abi}/{filename}: LOAD alignments "
+                                f"{[hex(value) for value in alignments]}")
+                          checked += 1
+              if checked == 0:
+                  raise SystemExit("No OpenCV native libraries were inspected")
+          PY
+
+      - name: Verify all native libraries in the demo APK are 16 KB aligned
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="chaldea-ocr-demo/build/outputs/apk/debug/chaldea-ocr-demo-debug.apk"
+          OUT="$RUNNER_TEMP/chaldea-ocr-apk-native"
+          mkdir -p "$OUT"
+          unzip -q "$APK" 'lib/arm64-v8a/*.so' -d "$OUT"
+          shopt -s nullglob
+          LIBS=("$OUT"/lib/arm64-v8a/*.so)
+          test "${#LIBS[@]}" -gt 0
+          for LIB in "${LIBS[@]}"; do
+            readelf -lW "$LIB" > "$RUNNER_TEMP/readelf.txt"
+            python3 - "$LIB" "$RUNNER_TEMP/readelf.txt" <<'PY'
+          import pathlib, sys
+          lib = pathlib.Path(sys.argv[1])
+          lines = pathlib.Path(sys.argv[2]).read_text().splitlines()
+          loads = [int(line.split()[-1], 16) for line in lines if line.strip().startswith("LOAD")]
+          if not loads or any(value < 16384 for value in loads):
+              print(f"UNALIGNED: {lib.name}: {loads}")
+              raise SystemExit(1)
+          print(f"ALIGNED: {lib.name}: {loads}")
+          PY
+          done
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$APK"
+          echo "All demo APK native libraries and APK entries pass 16 KB alignment checks."
+
+      - name: Enable KVM group permissions
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo chmod 0666 /dev/kvm
+            ls -l /dev/kvm
+            test -r /dev/kvm && test -w /dev/kvm
+          else
+            echo "KVM device is unavailable; emulator will use TCG software emulation."
+          fi
+
+      - name: Download and verify Tesseract smoke-test models
+        run: |
+          mkdir -p chaldea-ocr/src/androidTest/assets/tessdata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn_vert.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn_vert.traineddata
+          echo "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2  chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata" | sha256sum --check
+          echo "1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d  chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata" | sha256sum --check
+          echo "bf1e2640954691797e2dc14f38533e601b59ee37958698ae0f0b81dc6f09c71b  chaldea-ocr/src/androidTest/assets/tessdata/jpn_vert.traineddata" | sha256sum --check
+
+      - name: Stage real FGO JP screenshot fixture for instrumentation
+        run: |
+          mkdir -p chaldea-ocr/src/androidTest/assets/fixtures
+          mkdir -p chaldea-ocr-paddle/src/androidTest/assets/fixtures
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.json chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.json
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.json chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.json
+          test -s chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          test -s chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.json
+          test -s chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          test -s chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.json
+
+      - name: Download and verify official PP-OCRv6-small models
+        run: |
+          mkdir -p chaldea-ocr-paddle/src/androidTest/assets/models/det
+          mkdir -p chaldea-ocr-paddle/src/androidTest/assets/models/rec
+          curl --fail --location --retry 3 "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx" -o chaldea-ocr-paddle/src/androidTest/assets/models/det/inference.onnx
+          curl --fail --location --retry 3 "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.onnx" -o chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.onnx
+          curl --fail --location --retry 3 "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.yml" -o chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.yml
+          echo "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e  chaldea-ocr-paddle/src/androidTest/assets/models/det/inference.onnx" | sha256sum --check
+          echo "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634  chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.onnx" | sha256sum --check
+          echo "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1  chaldea-ocr-paddle/src/androidTest/assets/models/rec/inference.yml" | sha256sum --check
+
+      - name: Package installable device-test APK and OCR AARs
+        if: success()
+        run: |
+          mkdir -p dist
+          cp chaldea-ocr-demo/build/outputs/apk/debug/chaldea-ocr-demo-debug.apk dist/
+          cp chaldea-ocr-paddle/build/outputs/aar/chaldea-ocr-paddle-debug.aar dist/
+          cp chaldea-ocr/build/outputs/aar/chaldea-ocr-debug.aar dist/
+          (cd dist && sha256sum *.apk *.aar > SHA256SUMS.txt)
+
+      - name: Upload installable APK and library AARs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-ocr-device-test
+          if-no-files-found: error
+          path: dist/
+
+      # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
+      # manual so an emulator boot timeout cannot block the build or device APK.
+      - name: Run Android instrumentation tests (manual dispatch)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen'
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          # Android Test Device images are trimmed for instrumentation and reduce emulator startup overhead.
+          target: google_atd
+          arch: x86_64
+          disk-size: 4G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 1200
+          script: |
+            ocr_exit=0; paddle_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest || ocr_exit=$?; adb logcat -d > ocr-instrumentation-logcat.txt; ./gradlew --no-daemon --stacktrace :chaldea-ocr-paddle:connectedDebugAndroidTest || paddle_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; echo "Tesseract instrumentation exit code: $ocr_exit"; echo "PaddleOCR instrumentation exit code: $paddle_exit"; test "$ocr_exit" -eq 0 -a "$paddle_exit" -eq 0
+
+      - name: Upload Android instrumentation reports and logcat
+        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen')
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-instrumentation-diagnostics
+          if-no-files-found: warn
+          path: |
+            chaldea-ocr/build/reports/androidTests/connected/debug/
+            chaldea-ocr/build/outputs/androidTest-results/connected/debug/
+            chaldea-ocr-paddle/build/reports/androidTests/connected/debug/
+            chaldea-ocr-paddle/build/outputs/androidTest-results/connected/debug/
+            ocr-instrumentation-logcat.txt
+            paddle-instrumentation-logcat.txt

@@ -10,16 +10,17 @@ This roadmap is provisional. A stage is complete only when its acceptance criter
 - [x] Include GPL-3.0 license text in the repository.
 - [x] Choose Android/Kotlin and Gradle baseline.
 - [x] Add minimal Android library module and CI validation.
-- [ ] Add a checked-in Gradle Wrapper and verify local contributor build.
+- [x] Add a checked-in Gradle Wrapper, pin the distribution SHA-256, and validate the Wrapper JAR in CI.
+- [ ] Verify a local contributor build from a clean checkout, including Android/Termux feasibility.
 - [ ] Resolve repository visibility and downstream library-license strategy.
 
-**Exit criteria:** clean project structure and a reproducible baseline build.
+**Exit criteria:** clean project structure and a reproducible baseline build confirmed by CI and a clean local checkout.
 
 ## Stage 1 — OCR proof of concept
 
 - [ ] Evaluate candidate local OCR engines and their Android integration.
 - [ ] Verify licenses for engine, Android wrapper, native dependencies, and language data.
-- [ ] Select one Japanese language-data path.
+- [ ] Select Japanese and English language-data paths (`jpn`, optional `jpn_vert`, and `eng` for the Tesseract candidate).
 - [ ] Recognize a fixed set of sample images.
 - [ ] Record accuracy, latency, memory, and APK-size baselines.
 
@@ -30,19 +31,20 @@ This roadmap is provisional. A stage is complete only when its acceptance criter
 - [x] Define initial input, result, region, options, and engine types (provisional).
 - [x] Define original-image coordinate contract.
 - [x] Add initial model validation tests.
-- [ ] Define typed errors and cancellation.
-- [ ] Finalize Bitmap ownership and engine concurrency/lifecycle behavior.
-- [ ] Add coordinate transform utilities and regression tests.
-- [ ] Add unit and instrumentation tests.
+- [x] Define typed engine-independent errors and cooperative cancellation contract (adapter validation pending).
+- [x] Document caller-owned Bitmap semantics and add scoped CPU-readable Bitmap access (instrumentation validation pending).
+- [x] Document single-call-per-engine-instance concurrency expectations and close semantics (adapter validation pending).
+- [x] Add affine coordinate transform utilities and regression tests.
+- [x] Add initial Bitmap lifecycle/hardware instrumentation tests (CI result pending).
 - [ ] Document a minimal consumer integration.
 
 **Exit criteria:** a separate sample Android app can call the library without depending on engine-specific APIs.
 
-## Stage 3 — Japanese game text
+## Stage 3 — Japanese and English game text
 
 - [ ] Build a representative test corpus with permission-safe screenshots.
-- [ ] Include horizontal and vertical Japanese fixtures.
-- [ ] Measure small-font and dialogue recognition.
+- [ ] Include Japanese horizontal/vertical and English horizontal fixtures.
+- [ ] Measure small-font and dialogue recognition separately for JP and NA.
 - [ ] Evaluate preprocessing options.
 - [ ] Add configurable region grouping and text ordering.
 - [ ] Track known recognition failures.

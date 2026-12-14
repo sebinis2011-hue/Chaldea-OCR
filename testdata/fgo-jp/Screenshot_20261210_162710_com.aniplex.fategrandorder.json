@@ -1,0 +1,169 @@
+{
+  "schema_version": "1.0",
+  "dataset": "chaldea-ocr-fgo-jp",
+  "sample_id": "fgo-jp-terminal-main-menu-2026-12-10-162710",
+  "source_image": "Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg",
+  "image_path": "testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg",
+  "image_width": 1608,
+  "image_height": 720,
+  "game": "Fate/Grand Order",
+  "server": "JP",
+  "screen": "Terminal main menu",
+  "annotation_status": "human_visual_provisional_not_OCR_verified",
+  "coordinate_format": "pixel_xywh_origin_top_left",
+  "notes": [
+    "Boxes are approximate visual ground-truth regions, not OCR engine output.",
+    "Decorative banner text and partially obscured background labels are excluded from this first fixture.",
+    "Use this sample to evaluate UI text detection, Japanese recognition, English recognition, and reading order."
+  ],
+  "annotations": [
+    {
+      "id": "ui_notice",
+      "text": "お知らせ",
+      "translation_es": "Avisos",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        118,
+        14,
+        112,
+        55
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "screen_terminal",
+      "text": "ターミナル",
+      "translation_es": "Terminal",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        1245,
+        0,
+        282,
+        61
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "button_close",
+      "text": "CLOSE",
+      "translation_es": "Cerrar",
+      "language": "en",
+      "category": "ui",
+      "bbox": [
+        1348,
+        439,
+        137,
+        64
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "nav_terminal",
+      "text": "ターミナル",
+      "translation_es": "Terminal",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        234,
+        625,
+        111,
+        36
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "nav_formation",
+      "text": "編成",
+      "translation_es": "Formación",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        430,
+        625,
+        76,
+        36
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "nav_strengthening",
+      "text": "強化",
+      "translation_es": "Mejoras",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        593,
+        625,
+        81,
+        36
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "nav_summon",
+      "text": "召喚",
+      "translation_es": "Invocación",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        758,
+        625,
+        82,
+        36
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "nav_shop",
+      "text": "ショップ",
+      "translation_es": "Tienda",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        918,
+        625,
+        105,
+        36
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "nav_friends_follow",
+      "text": "フレンド＆フォロー",
+      "translation_es": "Amigos y seguimiento",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        1055,
+        625,
+        169,
+        37
+      ],
+      "confidence": "human_visual"
+    },
+    {
+      "id": "nav_myroom",
+      "text": "マイルーム",
+      "translation_es": "My Room",
+      "language": "ja",
+      "category": "ui",
+      "bbox": [
+        1241,
+        625,
+        126,
+        37
+      ],
+      "confidence": "human_visual"
+    }
+  ],
+  "excluded_regions": [
+    {
+      "reason": "Decorative/event banner and promotional text not included in initial UI navigation benchmark."
+    },
+    {
+      "reason": "Background text partially obscured by the translucent bottom navigation overlay."
+    }
+  ]
+}

@@ -8,13 +8,15 @@ The library is designed to run locally on the device. A network connection or pa
 
 ## Project status
 
-**Early prototype: Android library module, public API skeleton, data models, unit tests, and CI are present. No OCR engine is integrated yet.** This repository currently builds, but it does not recognize text. API shape, engine choice, supported languages, performance, and licensing are still subject to validation.
+**Experimental Tesseract and PaddleOCR adapters; not production-ready.** The current feature branch contains Tesseract4Android 4.9.0 and PP-OCRv6 Small through ONNX Runtime. CI pins model revisions and checks their hashes. Tests now include synthetic Japanese/English inputs, Tesseract vertical Japanese, and the same real FGO JP screenshot for both OCR engines.
+
+The real FGO screenshot is a narrow regression fixture, not proof of general game-text accuracy. In the latest completed Android CI run for PR #6 (head `10f1d463`), PP-OCRv6 Small recognized 5/7 target navigation labels and passed its instrumentation test; Tesseract recognized 0/7 labels and remains diagnostic for this FGO UI. The Tesseract vertical Japanese smoke test passed in that run. These results establish an initial comparison on one screenshot only. No physical ARM64 benchmark has yet established latency, peak memory, battery impact, or production readiness.
 
 ## Goals
 
 - Run OCR locally on Android.
 - Return recognized text with bounding boxes and confidence where available.
-- Support Japanese game dialogue as an initial use case.
+- Support Japanese game dialogue (FGO JP) and English game text (FGO NA) as the initial language targets.
 - Keep OCR engines replaceable behind a stable library interface.
 - Work on a broad range of Android devices, including modest hardware.
 - Provide a documented integration path for independent Android applications.
@@ -30,15 +32,21 @@ The library is designed to run locally on the device. A network connection or pa
 
 ## Current implementation
 
-- Android library module: `:chaldea-ocr`.
+- Android library module: :chaldea-ocr.
 - Minimum Android SDK: 23.
 - Compile SDK: 36.
 - Java target: 17.
-- Public model/API skeleton: `OcrInput`, `TextBounds`, `TextRegion`, `OcrOptions`, `OcrResult`, and `OcrEngine`.
-- Unit tests for model validation.
-- GitHub Actions build and unit-test workflow.
+- Public model/API: OcrInput, TextBounds, TextRegion, OcrOptions, OcrResult, and OcrEngine.
+- Experimental Tesseract4Android 4.9.0 adapter using Tesseract 5.5.1, with pinned `eng`, `jpn`, and `jpn_vert` test models.
+- Experimental PaddleOCR adapter using official PP-OCRv6 Small ONNX detection and recognition models, ONNX Runtime 1.21.1, and OpenCV 5.1.0.
+- Language hints use BCP-47 tags; Tesseract maps `ja`/`en` to `jpn`/`eng`. Paddle uses its multilingual model and does not falsely label a caller hint as detected language.
+- Tesseract has horizontal and vertical segmentation profiles. Paddle is intended for horizontal UI/dialogue; explicit vertical writing is rejected until a dedicated orientation pipeline is validated.
+- Both engines return text regions, original-image bounds, and confidence where available.
+- Typed errors, cancellation checkpoints, affine coordinate transforms, scoped CPU-readable Bitmap access, model SHA-256 validation, and per-engine resource cleanup are implemented provisionally.
+- CI stages pinned models and the same real FGO JP screenshot for both engines. The latest completed PR #6 run reports 0/7 exact navigation labels for Tesseract and 5/7 for PP-OCRv6 Small; Paddle's current provisional gate is 5 of 7. Tesseract remains a diagnostic comparison for this FGO fixture.
+- GitHub Actions builds debug/release variants and runs emulator instrumentation tests. The latest PR head's required checks passed; physical-device validation and a broader labeled corpus are still required.
 
-See [the preflight audit](docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
+See the preflight audit (docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
 
 ## Planned architecture
 
@@ -48,19 +56,21 @@ See [the preflight audit](docs/preflight-audit.md) for confirmed gaps, foreseeab
 4. **Post-processing** — text normalization and optional region grouping.
 5. **Result API** — text, recognizer metadata, confidence when provided, and image-space bounding boxes.
 
-The first implementation will favor a small, testable API over a large feature set.
+The first implementation favors a small, testable API over a large feature set.
 
 ## Repository layout
 
-- `docs/architecture.md` — architectural principles and data flow.
-- `docs/roadmap.md` — staged development plan.
-- `docs/preflight-audit.md` — current findings and preventive checks.
-- `CONTRIBUTING.md` — contribution and testing expectations.
-- `THIRD_PARTY_NOTICES.md` — dependency and model license inventory.
+- docs/architecture.md — architectural principles and data flow.
+- docs/roadmap.md — staged development plan.
+- docs/preflight-audit.md — current findings and preventive checks.
+- docs/engine-evaluation.md — Japanese/English engine candidates and benchmark gates.
+- docs/gradle-wrapper.md — Gradle Wrapper provenance and verification.
+- CONTRIBUTING.md — contribution and testing expectations.
+- THIRD_PARTY_NOTICES.md — dependency and model license inventory.
 
 ## Licensing
 
-The intended license for original project code is **GNU GPL v3.0**; the repository includes the complete `LICENSE` file. Third-party engines, libraries, and model files retain their own licenses and notices. The project license does not automatically change the license of separately distributed model weights.
+The intended license for original project code is **GNU GPL v3.0**; the repository includes the complete LICENSE file. Third-party engines, libraries, and model files retain their own licenses and notices. The project license does not automatically change the license of separately distributed model weights.
 
 **Important library-distribution decision still open:** GPL-3.0 can impose copyleft obligations on applications that distribute a combined work linking the library. Before v1, decide whether GPL-3.0 is intentional for all downstream consumers or whether LGPL/permissive licensing better matches the goal of broad Android-library reuse. Do not change the license without an explicit maintainer decision.
 
