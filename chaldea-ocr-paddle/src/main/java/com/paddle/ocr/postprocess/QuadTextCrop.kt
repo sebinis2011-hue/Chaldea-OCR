@@ -15,6 +15,7 @@
 package com.paddle.ocr.postprocess
 
 import com.paddle.ocr.model.OCRBox
+import dev.chaldea.ocr.OcrWritingDirection
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -29,7 +30,11 @@ import kotlin.math.max
 object QuadTextCrop {
     private const val VERTICAL_CROP_RATIO = 1.5
 
-    fun crop(src: Mat, box: OCRBox): Mat {
+    fun crop(
+        src: Mat,
+        box: OCRBox,
+        writingDirection: OcrWritingDirection = OcrWritingDirection.AUTO,
+    ): Mat {
         require(!src.empty()) { "Cannot crop text from an empty image." }
         require(box.points.size == 4) { "Text box must contain four points." }
 
@@ -87,7 +92,13 @@ object QuadTextCrop {
             transform.release()
         }
 
-        if (destination.rows().toDouble() / destination.cols() >= VERTICAL_CROP_RATIO) {
+        val verticalRatio = destination.rows().toDouble() / destination.cols()
+        val shouldRotate = destination.rows() > destination.cols() && when (writingDirection) {
+            OcrWritingDirection.VERTICAL -> true
+            OcrWritingDirection.HORIZONTAL -> false
+            OcrWritingDirection.AUTO -> verticalRatio >= VERTICAL_CROP_RATIO
+        }
+        if (shouldRotate) {
             val rotated = Mat()
             try {
                 Core.rotate(destination, rotated, Core.ROTATE_90_COUNTERCLOCKWISE)
