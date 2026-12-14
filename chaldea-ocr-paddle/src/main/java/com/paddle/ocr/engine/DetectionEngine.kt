@@ -35,8 +35,8 @@ class DetectionEngine(
         val inputShape: List<Int>,
     )
 
-    fun detect(bitmap: Bitmap): DetectionResult {
-        return detect {
+    fun detect(bitmap: Bitmap, cancellationCheck: () -> Unit = {}): DetectionResult {
+        return detect(cancellationCheck) {
             DetPreprocessor.preprocess(
                 bitmap,
                 config.detLimitSideLen,
@@ -47,8 +47,8 @@ class DetectionEngine(
         }
     }
 
-    fun detect(src: Mat): DetectionResult {
-        return detect {
+    fun detect(src: Mat, cancellationCheck: () -> Unit = {}): DetectionResult {
+        return detect(cancellationCheck) {
             DetPreprocessor.preprocess(
                 src,
                 config.detLimitSideLen,
@@ -59,15 +59,21 @@ class DetectionEngine(
         }
     }
 
-    private fun detect(preprocessor: () -> DetPreprocessResult): DetectionResult {
+    private fun detect(
+        cancellationCheck: () -> Unit,
+        preprocessor: () -> DetPreprocessResult,
+    ): DetectionResult {
+        cancellationCheck()
         val preStart = System.currentTimeMillis()
         val preResult = preprocessor()
         val preprocessMs = System.currentTimeMillis() - preStart
 
+        cancellationCheck()
         val infStart = System.currentTimeMillis()
         val (outputData, outputShape) = ortManager.runDetection(preResult.tensorData, preResult.shape)
         val inferenceMs = System.currentTimeMillis() - infStart
 
+        cancellationCheck()
         val postStart = System.currentTimeMillis()
         val boxes = DBPostProcessor.process(
             pred = outputData,
