@@ -8,15 +8,15 @@ This is a preventive engineering audit, not a claim that the library is producti
 ## Executive status
 
 - The repository contains two experimental adapters behind the shared API: Tesseract4Android 4.9.0 and PP-OCRv6 Small through ONNX Runtime 1.21.1/OpenCV 5.1.0.
-- Both engines now run against the same real FGO JP screenshot fixture. Tesseract checks seven annotated navigation labels separately for each segmentation mode; PaddleOCR has the same minimum 3-of-7 label gate.
-- The earlier Tesseract whole-strip benchmark failed (one unrelated glyph). The revised per-label Tesseract test and new Paddle real-screenshot test have been added but are not yet validated by a completed CI run.
+- Both engines run against the same real FGO JP screenshot fixture. In the latest completed Android CI run for PR #6 head `10f1d463`, Tesseract recognized 0/7 target labels and PP-OCRv6 Small recognized 5/7, meeting Paddle's provisional 5-of-7 gate.
+- Tesseract's vertical Japanese smoke test passed in that run. Its 0/7 FGO UI result means it should remain diagnostic rather than the primary Japanese game-UI candidate. One screenshot is not a representative OCR corpus.
 - Recent reliability fixes address a BGR/RGB mismatch in the recognition preprocessor, ONNX SessionOptions lifetime, late maxRegions enforcement, CTC/detector tensor shape validation, OpenCV Mat cleanup, and cancellation checkpoints between Paddle pipeline stages.
 - PP-OCRv6 Small is retained as the Japanese-capable mobile candidate. PP-OCRv6 Tiny is not selected because the official model documentation excludes Japanese from its 49-language tiny model.
 - Tesseract CI now pins eng, jpn, and jpn_vert. A vertical Japanese instrumented test has been added; its result is pending.
 - PaddleOCR explicitly rejects a vertical-writing request rather than pretending its horizontal recognizer has a validated Japanese vertical-text pipeline. Its AUTO mode uses a crop-aspect heuristic and is not a vertical-writing classifier.
 - Paddle model files are pinned by default SHA-256 values in PaddleModelFiles; alternate revisions require an explicit hash map. The demo now reuses the loaded engine, bounds image decode dimensions, and serializes native cleanup after active worker tasks.
-- The most recent observed CI run for this repair sequence was cancelled by subsequent branch updates before Gradle checks. The current PR head has no completed workflow result. No build, emulator accuracy, physical-device, latency, memory, battery, APK-size, or ABI claim is established by these code edits alone.
-- PR #6 remains open and unmerged. Do not merge it until the current head passes a fresh full CI run and the device-level gates below are addressed.
+- The latest completed Android CI run for PR #6 head `10f1d463` passed the required checks and completed instrumentation. The emulator fixture reported PaddleOCR 5/7 and Tesseract 0/7 exact target labels. This does not establish physical-device performance, broad accuracy, memory, battery, or thermal behavior.
+- PR #6 remains open, in Draft, and unmerged. The current CI checks are green, but corpus expansion, physical ARM64 validation, and the licensing decision remain open before production approval.
 
 ## Confirmed findings and mitigations
 
@@ -178,4 +178,4 @@ This diagnosis is backed by the OpenCV Java binding and native implementation: `
 5. The emulator log briefly reports `adb: device offline` during boot, but later instrumentation executes. Treat this as a transient emulator startup warning, not the root cause of the reported assertion and preprocessing failures.
 6. No physical ARM64 performance, native-heap, thermal or battery measurement has been made.
 
-Do not change the 3-of-7 FGO accuracy gate or convert failed OCR assertions into success merely to make CI green.
+Do not lower the provisional 5-of-7 PaddleOCR FGO gate or convert failed OCR assertions into success merely to make CI green. Expand the ground-truth corpus before treating this threshold as a meaningful quality target.
