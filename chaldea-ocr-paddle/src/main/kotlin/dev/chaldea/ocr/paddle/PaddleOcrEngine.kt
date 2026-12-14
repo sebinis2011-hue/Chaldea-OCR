@@ -59,10 +59,10 @@ class PaddleOcrEngine(
             val started = System.nanoTime()
             val run = input.acquireCpuBitmap().use { lease ->
                 cancellationSignal?.throwIfCanceled()
-                engine.run(lease.bitmap)
+                engine.run(lease.bitmap, options.maxRegions)
             }
             cancellationSignal?.throwIfCanceled()
-            val regions = run.results.asSequence().take(options.maxRegions).mapNotNull { item ->
+            val regions = run.results.asSequence().mapNotNull { item ->
                 val xs = item.box.points.map { it.x }
                 val ys = item.box.points.map { it.y }
                 val left = kotlin.math.floor(xs.minOrNull() ?: return@mapNotNull null).toInt().coerceIn(0, input.width)
