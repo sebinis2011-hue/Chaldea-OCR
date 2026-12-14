@@ -132,9 +132,14 @@ object RecPreprocessor {
                     check(channels.size == 3) { "Expected a three-channel recognition crop." }
                     for (channelIndex in 0..2) {
                         val buffer = FloatArray(channelSize)
-                        val copied = channels[channelIndex].get(0, 0, buffer)
-                        check(copied == channelSize) {
-                            "Could not read the complete recognition tensor channel."
+                        val channel = channels[channelIndex]
+                        val copiedBytes = channel.get(0, 0, buffer)
+                        // OpenCV Java Mat.get(float[]) reports bytes copied, not float elements.
+                        val expectedBytes = buffer.size * java.lang.Float.BYTES
+                        check(copiedBytes == expectedBytes) {
+                            "Could not read the complete recognition tensor channel: " +
+                                "copied=$copiedBytes bytes, expected=$expectedBytes, " +
+                                "shape=${channel.rows()}x${channel.cols()}, type=${channel.type()}."
                         }
                         System.arraycopy(
                             buffer,
