@@ -184,7 +184,6 @@ class FgoJpScreenshotInstrumentedTest {
                 associated[annotation.id] = best.first
                 available.remove(best.first)
                 if (best.second >= 0.50) truePositives++
-            } else {
             }
         }
 
