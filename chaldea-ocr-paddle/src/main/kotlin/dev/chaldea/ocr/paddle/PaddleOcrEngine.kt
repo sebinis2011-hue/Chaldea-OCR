@@ -38,7 +38,7 @@ class PaddleOcrEngine(
                 PaddleOCRConfig(),
                 EngineConfig(numThreads = numThreads.coerceIn(1, 4)),
             )
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             throw OcrException(OcrErrorCode.ENGINE_INITIALIZATION_FAILED, "Could not initialize PaddleOCR. Verify model files and native dependencies.", t)
         }
     }
@@ -99,6 +99,10 @@ class PaddleOcrEngine(
     override fun close() {
         if (closed) return
         closed = true
-        runCatching { engine.release() }
+        try {
+            engine.release()
+        } catch (_: Exception) {
+            // Best-effort native cleanup; fatal JVM errors must still propagate.
+        }
     }
 }
