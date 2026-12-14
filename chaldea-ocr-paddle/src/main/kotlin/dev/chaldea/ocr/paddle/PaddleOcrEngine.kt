@@ -87,7 +87,7 @@ class PaddleOcrEngine(
             throw e
         } catch (e: OperationCanceledException) {
             throw OcrException(OcrErrorCode.CANCELLED, "PaddleOCR recognition was cancelled.", e)
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             if (cancellationSignal?.isCanceled == true) {
                 throw OcrException(OcrErrorCode.CANCELLED, "PaddleOCR recognition was cancelled.", t)
             }
