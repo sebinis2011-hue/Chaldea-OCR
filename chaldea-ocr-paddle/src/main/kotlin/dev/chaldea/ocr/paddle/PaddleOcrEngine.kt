@@ -56,6 +56,13 @@ class PaddleOcrEngine(
             if (options.languageTags.size > 1) {
                 throw OcrException(OcrErrorCode.INVALID_INPUT, "Use one language hint per recognition call.")
             }
+            if (options.writingDirection == dev.chaldea.ocr.OcrWritingDirection.VERTICAL) {
+                throw OcrException(
+                    OcrErrorCode.INVALID_INPUT,
+                    "PP-OCRv6 Small in this adapter has no Japanese vertical-text orientation model. " +
+                        "Use the Tesseract adapter with the pinned jpn_vert model for vertical writing.",
+                )
+            }
             val started = System.nanoTime()
             val run = input.acquireCpuBitmap().use { lease ->
                 cancellationSignal?.throwIfCanceled()
