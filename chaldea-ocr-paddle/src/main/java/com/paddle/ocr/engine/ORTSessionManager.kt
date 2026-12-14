@@ -28,48 +28,79 @@ class ORTSessionManager(
     private var env: OrtEnvironment? = null
     private var detSession: OrtSession? = null
     private var recSession: OrtSession? = null
+    private var sessionOptions: OrtSession.SessionOptions? = null
     private var detInputName: String = "x"
     private var recInputName: String = "x"
     var coldLoadTimeMs: Long = 0
         private set
 
     fun loadModels(detModelFile: File, recModelFile: File) {
+        check(detSession == null && recSession == null && sessionOptions == null) {
+            "OCR models have already been loaded."
+        }
         val loadStart = System.currentTimeMillis()
-        env = OrtEnvironment.getEnvironment()
+        val ortEnv = OrtEnvironment.getEnvironment()
         val opts = OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(config.numThreads)
         }
         try {
-            val ortEnv = env ?: throw OCRError.ModelLoadFailed("OCR", Exception("Environment not initialized"))
-            if (!detModelFile.isFile || detModelFile.length() <= 0L) throw OCRError.ModelNotFound(detModelFile.absolutePath)
-            if (!recModelFile.isFile || recModelFile.length() <= 0L) throw OCRError.ModelNotFound(recModelFile.absolutePath)
-            try {
-                detSession = ortEnv.createSession(detModelFile.absolutePath, opts)
-            } catch (t: Throwable) {
-                throw OCRError.ModelLoadFailed("detection", t)
+            if (!detModelFile.isFile || detModelFile.length() <= 0L) {
+                throw OCRError.ModelNotFound(detModelFile.absolutePath)
             }
-            try {
-                recSession = ortEnv.createSession(recModelFile.absolutePath, opts)
-            } catch (t: Throwable) {
-                detSession?.close()
-                detSession = null
-                throw OCRError.ModelLoadFailed("recognition", t)
+            if (!recModelFile.isFile || recModelFile.length() <= 0L) {
+                throw OCRError.ModelNotFound(recModelFile.absolutePath)
+            }
+
+            detSession = try {
+                ortEnv.createSession(detModelFile.absolutePath, opts)
+            } catch (error: Exception) {
+                throw OCRError.ModelLoadFailed("detection", error)
+            }
+            recSession = try {
+                ortEnv.createSession(recModelFile.absolutePath, opts)
+            } catch (error: Exception) {
+                throw OCRError.ModelLoadFailed("recognition", error)
             }
 
             detInputName = try {
-                detSession!!.inputNames.iterator().next()
-            } catch (t: Throwable) {
-                throw OCRError.ModelLoadFailed("detection", t)
+                detSession!!.inputNames.first()
+            } catch (error: Exception) {
+                throw OCRError.ModelLoadFailed("detection", error)
             }
             recInputName = try {
-                recSession!!.inputNames.iterator().next()
-            } catch (t: Throwable) {
-                throw OCRError.ModelLoadFailed("recognition", t)
+                recSession!!.inputNames.first()
+            } catch (error: Exception) {
+                throw OCRError.ModelLoadFailed("recognition", error)
             }
+
+            env = ortEnv
+            // ONNX Runtime requires SessionOptions to remain open until every
+            // session created from it has been closed. Retain it for release().
+            sessionOptions = opts
             coldLoadTimeMs = System.currentTimeMillis() - loadStart
-        } finally {
-            opts.close()
+        } catch (error: Throwable) {
+            try {
+                detSession?.close()
+            } catch (cleanup: Throwable) {
+                error.addSuppressed(cleanup)
+            } finally {
+                detSession = null
+            }
+            try {
+                recSession?.close()
+            } catch (cleanup: Throwable) {
+                error.addSuppressed(cleanup)
+            } finally {
+                recSession = null
+            }
+            try {
+                opts.close()
+            } catch (cleanup: Throwable) {
+                error.addSuppressed(cleanup)
+            }
+            env = null
+            throw error
         }
     }
 
@@ -90,19 +121,25 @@ class ORTSessionManager(
     }
 
     fun release() {
+        val detection = detSession
+        val recognition = recSession
+        val options = sessionOptions
+        detSession = null
+        recSession = null
+        sessionOptions = null
+        env = null
+
         try {
-            detSession?.close()
+            detection?.close()
         } finally {
-            detSession = null
             try {
-                recSession?.close()
+                recognition?.close()
             } finally {
-                recSession = null
-                env = null
+                // Must be last: SessionOptions owns resources used by its sessions.
+                options?.close()
             }
         }
     }
-
 
     private fun runSession(
         ortEnv: OrtEnvironment,
@@ -114,14 +151,14 @@ class ORTSessionManager(
     ): Pair<FloatArray, LongArray> {
         val tensor = try {
             OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(input), shape)
-        } catch (t: Throwable) {
-            throw OCRError.InferenceFailed(modelName, t)
+        } catch (error: Exception) {
+            throw OCRError.InferenceFailed(modelName, error)
         }
         val result = try {
             try {
                 session.run(mapOf(inputName to tensor))
-            } catch (t: Throwable) {
-                throw OCRError.InferenceFailed(modelName, t)
+            } catch (error: Exception) {
+                throw OCRError.InferenceFailed(modelName, error)
             }
         } finally {
             tensor.close()
@@ -129,14 +166,14 @@ class ORTSessionManager(
 
         return try {
             try {
-                val outputName = session.outputNames.iterator().next()
+                val outputName = session.outputNames.first()
                 val ortValue = result.get(outputName)
-                    .orElseThrow { Exception("No output tensor found") }
+                    .orElseThrow { IllegalStateException("No output tensor found") }
                 val outputTensor = ortValue as? OnnxTensor
-                    ?: throw Exception("Output is not an ONNX tensor")
+                    ?: throw IllegalStateException("Output is not an ONNX tensor")
                 Pair(copyFloatBuffer(outputTensor.floatBuffer), outputTensor.info.shape)
-            } catch (t: Throwable) {
-                throw OCRError.InferenceFailed(modelName, t)
+            } catch (error: Exception) {
+                throw OCRError.InferenceFailed(modelName, error)
             }
         } finally {
             result.close()
