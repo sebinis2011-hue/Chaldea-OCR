@@ -37,16 +37,17 @@ class FgoJpScreenshotInstrumentedTest {
             copyAsset("models/rec/inference.yml", File(modelRoot, "rec/inference.yml"))
 
             val labels = listOf(
-            Label("terminal", "ターミナル"),
-            Label("formation", "編成"),
-            Label("strengthening", "強化"),
-            Label("summon", "召喚"),
-            Label("shop", "ショップ"),
-            Label("friends", "フレンド＆フォロー"),
-            Label("myroom", "マイルーム"),
-        )
-            engine = PaddleOcrEngine(PaddleModelFiles(modelRoot), numThreads = 2)
-            val result = engine.recognize(
+                Label("terminal", "ターミナル"),
+                Label("formation", "編成"),
+                Label("strengthening", "強化"),
+                Label("summon", "召喚"),
+                Label("shop", "ショップ"),
+                Label("friends", "フレンド＆フォロー"),
+                Label("myroom", "マイルーム"),
+            )
+            val activeEngine = PaddleOcrEngine(PaddleModelFiles(modelRoot), numThreads = 2)
+            engine = activeEngine
+            val result = activeEngine.recognize(
                 OcrInput(bitmap),
                 OcrOptions(languageTags = listOf("ja"), maxRegions = 256),
             )
