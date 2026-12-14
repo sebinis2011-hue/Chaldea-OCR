@@ -111,6 +111,20 @@ Compare candidate engines and model variants on the same device and fixtures:
 
 Do not declare an engine "good" based on a few hand-picked screenshots. Publish corpus version, device, OS, engine/model hashes, settings, and known failures with every benchmark.
 
+## Implemented screenshot-scoring protocol
+
+The Android instrumentation test for the FGO Terminal fixture now reads the JSON annotation manifest staged by CI. The seven navigation targets are selected by their stable `nav_*` annotation IDs; their expected text and bounding boxes are no longer duplicated in the test source.
+
+The test reports three independent signals:
+
+- **Navigation exact-label hits:** each expected navigation string is searched in the normalized OCR output. The provisional CI gate remains at least 5 of 7. This preserves continuity with the earlier baseline, but it is a text-only hit metric and does not prove correct localization.
+- **Region precision/recall:** predicted regions are associated one-to-one with human annotations. A region is a true positive only at IoU >= 0.50; precision is TP / all predicted regions and recall is TP / all annotated regions. A weakly overlapping prediction can be associated for CER bookkeeping at IoU >= 0.10, but it does not count as a detection true positive.
+- **Annotated-region CER:** expected annotation text is compared with the associated OCR region text in approximate top-to-bottom, left-to-right order. Unicode is normalized with NFKC and whitespace is removed; edit distance is calculated over Unicode code points. Unmatched expected regions count as deletions and unmatched OCR regions count as insertions.
+
+CER is currently an **annotated-region CER**, not a full-page transcription score: only text covered by the human annotation manifest participates. It is useful for tracking the current fixture, but a broader corpus must annotate dialogue, battle, event, and other screen types before general accuracy claims are appropriate. The IoU thresholds and reading-order heuristic are explicit benchmark conventions and may be refined only with versioned evaluation changes, not to make a failing engine appear better.
+
+The workflow copies both the screenshot and its JSON manifest into the Paddle instrumentation assets. The test checks image dimensions against the manifest before inference, then logs engine, fixture ID, prediction count, exact navigation hits, TP/FP/FN, precision, recall, annotated-region CER, latency, and raw recognized text.
+
 ## Decision gate
 
 Tesseract4Android remains experimental until it:
