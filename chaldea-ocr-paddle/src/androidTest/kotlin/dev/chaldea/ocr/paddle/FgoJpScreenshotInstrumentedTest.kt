@@ -30,11 +30,13 @@ class FgoJpScreenshotInstrumentedTest {
             BitmapFactory.decodeStream(it)
         } ?: error("Could not decode FGO JP screenshot fixture")
 
-        copyAsset("models/det/inference.onnx", File(modelRoot, "det/inference.onnx"))
-        copyAsset("models/rec/inference.onnx", File(modelRoot, "rec/inference.onnx"))
-        copyAsset("models/rec/inference.yml", File(modelRoot, "rec/inference.yml"))
+        var engine: PaddleOcrEngine? = null
+        try {
+            copyAsset("models/det/inference.onnx", File(modelRoot, "det/inference.onnx"))
+            copyAsset("models/rec/inference.onnx", File(modelRoot, "rec/inference.onnx"))
+            copyAsset("models/rec/inference.yml", File(modelRoot, "rec/inference.yml"))
 
-        val labels = listOf(
+            val labels = listOf(
             Label("terminal", "ターミナル"),
             Label("formation", "編成"),
             Label("strengthening", "強化"),
@@ -43,8 +45,7 @@ class FgoJpScreenshotInstrumentedTest {
             Label("friends", "フレンド＆フォロー"),
             Label("myroom", "マイルーム"),
         )
-        val engine = PaddleOcrEngine(PaddleModelFiles(modelRoot), numThreads = 2)
-        try {
+            engine = PaddleOcrEngine(PaddleModelFiles(modelRoot), numThreads = 2)
             val result = engine.recognize(
                 OcrInput(bitmap),
                 OcrOptions(languageTags = listOf("ja"), maxRegions = 256),
@@ -68,7 +69,7 @@ class FgoJpScreenshotInstrumentedTest {
                 matches.size >= 3,
             )
         } finally {
-            engine.close()
+            engine?.close()
             bitmap.recycle()
             modelRoot.deleteRecursively()
         }
