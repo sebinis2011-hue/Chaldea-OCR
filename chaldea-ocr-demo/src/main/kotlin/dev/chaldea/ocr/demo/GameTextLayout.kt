@@ -2,7 +2,6 @@ package dev.chaldea.ocr.demo
 
 import dev.chaldea.ocr.OcrResult
 import dev.chaldea.ocr.TextRegion
-import java.util.Locale
 
 /**
  * Conservative FGO screenshot triage for the demo UI.
