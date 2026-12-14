@@ -69,6 +69,35 @@ class TesseractOcrEngineInstrumentedTest {
         }
     }
 
+
+    @Test
+    fun recognizesVerticalJapaneseWithPinnedVerticalModelAndSegmentationMode() {
+        val root = modelDirectory()
+        val bitmap = verticalTextBitmap("日本語の練習")
+        val engine = TesseractOcrEngine(root, defaultLanguageTag = "ja")
+
+        try {
+            val result = engine.recognize(
+                OcrInput(bitmap),
+                OcrOptions(
+                    languageTags = listOf("ja"),
+                    writingDirection = OcrWritingDirection.VERTICAL,
+                ),
+            )
+            val recognized = result.regions.joinToString("") { it.text }
+                .filterNot(Char::isWhitespace)
+            assertTrue(
+                "Expected vertical Japanese recognition, got: $recognized",
+                recognized.contains("日本語") || recognized.contains("練習"),
+            )
+            assertFalse("Expected at least one vertical Japanese text region", result.regions.isEmpty())
+        } finally {
+            engine.close()
+            bitmap.recycle()
+            root.parentFile?.deleteRecursively()
+        }
+    }
+
     @Test
     fun oneEngineCanSwitchBetweenEnglishAndJapaneseModels() {
         val root = modelDirectory()
@@ -167,13 +196,29 @@ class TesseractOcrEngineInstrumentedTest {
         val root = File(instrumentation.targetContext.cacheDir, "ocr-real-model-test")
         val tessdata = File(root, "tessdata")
         tessdata.mkdirs()
-        listOf("eng", "jpn").forEach { language ->
+        listOf("eng", "jpn", "jpn_vert").forEach { language ->
             val target = File(tessdata, "$language.traineddata")
             instrumentation.context.assets.open("tessdata/$language.traineddata").use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }
         }
         return tessdata
+    }
+
+
+    private fun verticalTextBitmap(text: String): Bitmap {
+        val bitmap = Bitmap.createBitmap(420, 900, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.WHITE)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 76f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        text.forEachIndexed { index, character ->
+            canvas.drawText(character.toString(), 150f, 100f + index * 112f, paint)
+        }
+        return bitmap
     }
 
     private fun textBitmap(text: String): Bitmap {
