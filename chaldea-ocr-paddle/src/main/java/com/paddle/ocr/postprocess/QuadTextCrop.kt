@@ -58,10 +58,12 @@ object QuadTextCrop {
         val destinationHeight = max(heightLeft, heightRight).toInt().coerceAtLeast(1)
 
         val sourcePoints = MatOfPoint2f()
-        val destinationPoints = MatOfPoint2f()
+        var destinationPoints: MatOfPoint2f? = null
         val transform = try {
+            val destinationPointsMat = MatOfPoint2f()
+            destinationPoints = destinationPointsMat
             sourcePoints.fromList(ordered)
-            destinationPoints.fromList(
+            destinationPointsMat.fromList(
                 listOf(
                     Point(0.0, 0.0),
                     Point(destinationWidth.toDouble(), 0.0),
@@ -69,10 +71,10 @@ object QuadTextCrop {
                     Point(0.0, destinationHeight.toDouble()),
                 )
             )
-            Geometry.getPerspectiveTransform(sourcePoints, destinationPoints)
+            Geometry.getPerspectiveTransform(sourcePoints, destinationPointsMat)
         } finally {
             sourcePoints.release()
-            destinationPoints.release()
+            destinationPoints?.release()
         }
 
         val destination = try {
