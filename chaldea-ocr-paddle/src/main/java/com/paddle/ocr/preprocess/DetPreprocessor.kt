@@ -104,9 +104,13 @@ object DetPreprocessor {
                 Core.divide(channel, Scalar(std[channelIndex]), channel)
 
                 val buffer = FloatArray(channelSize)
-                val copied = channel.get(0, 0, buffer)
-                check(copied == channelSize) {
-                    "Could not read the complete detector tensor channel."
+                val copiedBytes = channel.get(0, 0, buffer)
+                // OpenCV Java Mat.get(float[]) returns bytes copied, not float elements.
+                val expectedBytes = buffer.size * java.lang.Float.BYTES
+                check(copiedBytes == expectedBytes) {
+                    "Could not read the complete detector tensor channel: " +
+                        "copied=$copiedBytes bytes, expected=$expectedBytes, " +
+                        "shape=${channel.rows()}x${channel.cols()}, type=${channel.type()}."
                 }
                 System.arraycopy(buffer, 0, tensorData, channelIndex * channelSize, channelSize)
             }
