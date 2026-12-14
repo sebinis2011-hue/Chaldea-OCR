@@ -23,7 +23,7 @@ data class GameTextGroup(
 
 object GameTextLayout {
     private val uiPattern = Regex(
-        pattern = """(?i)^(?:MENU|AP|BP|EXP|Lv\\.?\\s*\\d*|HP|ATK|NP|CE|QP|\\d{1,4}(?:/\\d{1,4})?|残り\\s*\\d+日?|期間限定|ウィークリー|ミッション|フレンド|召喚|強化|編成)$"""
+        pattern = """(?i)^(?:MENU|AP|BP|EXP|Lv\.?\s*\d*|HP|ATK|NP|CE|QP|\d{1,4}(?:/\d{1,4})?|残り\s*\d+日?|期間限定|ウィークリー|ミッション|フレンド|召喚|強化|編成)$"""
     )
     private val locationTokens = listOf(
         "特異点", "バビロン", "ウルク", "ジグラット", "高台", "廃都",
