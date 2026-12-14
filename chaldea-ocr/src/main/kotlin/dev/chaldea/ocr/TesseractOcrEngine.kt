@@ -54,7 +54,11 @@ class TesseractOcrEngine(
                     // Tesseract4Android documents stop() as interrupting getHOCRText(),
                     // not getUTF8Text(). Keep this callback independent of this monitor:
                     // recognize() is synchronized while native recognition is running.
-                    runCatching { engine.stop() }
+                    try {
+                        engine.stop()
+                    } catch (_: Exception) {
+                        // Best-effort interruption; fatal JVM errors are not swallowed.
+                    }
                 }
                 cancellationSignal?.setOnCancelListener(listener)
                 try {
@@ -127,7 +131,18 @@ class TesseractOcrEngine(
                 "Select one language profile per recognition call (ja or en); mixed-language OCR is not enabled in this experiment.",
             )
         }
-        return options.languageTags.singleOrNull()?.let(::modelFor) ?: defaultModel
+        val languageTag = options.languageTags.singleOrNull()
+        val baseModel = languageTag?.let(::modelFor) ?: defaultModel
+        if (options.writingDirection == OcrWritingDirection.VERTICAL) {
+            if (baseModel != "jpn") {
+                throw OcrException(
+                    OcrErrorCode.INVALID_INPUT,
+                    "Vertical Tesseract mode is currently supported only for Japanese (ja).",
+                )
+            }
+            return "jpn_vert"
+        }
+        return baseModel
     }
 
     private fun ensureInitialized(model: String): TessBaseAPI {
@@ -151,9 +166,16 @@ class TesseractOcrEngine(
 
         val initialized = try {
             engine.init(dataParent.absolutePath.trimEnd(File.separatorChar) + File.separator, model, TessBaseAPI.OEM_LSTM_ONLY)
-        } catch (error: RuntimeException) {
+        } catch (error: Throwable) {
             discardEngine(engine)
-            throw OcrException(OcrErrorCode.ENGINE_INITIALIZATION_FAILED, "Could not initialize Tesseract model '$model'.", error)
+            if (error is RuntimeException) {
+                throw OcrException(
+                    OcrErrorCode.ENGINE_INITIALIZATION_FAILED,
+                    "Could not initialize Tesseract model '$model'.",
+                    error,
+                )
+            }
+            throw error
         }
         if (!initialized) {
             discardEngine(engine)
@@ -177,7 +199,11 @@ class TesseractOcrEngine(
             api = null
             loadedModel = null
         }
-        runCatching { engine.recycle() }
+        try {
+            engine.recycle()
+        } catch (_: Exception) {
+            // Keep the original initialization failure; do not swallow fatal JVM errors.
+        }
     }
 
     private fun collectWordRegions(
@@ -206,7 +232,7 @@ class TesseractOcrEngine(
                             text = word,
                             bounds = TextBounds(left, top, right, bottom),
                             confidence = confidence.takeIf { it.isFinite() }?.div(100f)?.coerceIn(0f, 1f),
-                            languageTag = if (loadedModel == "jpn") "ja" else "en",
+                            languageTag = if (loadedModel == "jpn" || loadedModel == "jpn_vert") "ja" else "en",
                         )
                     }
                 }

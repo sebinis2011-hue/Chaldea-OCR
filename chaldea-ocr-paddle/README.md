@@ -31,12 +31,16 @@ Supply an app-private model directory containing:
 - `rec/inference.onnx`
 - `rec/inference.yml`
 
-The adapter accepts optional expected SHA-256 values through `PaddleModelFiles`.
+The adapter validates the pinned SHA-256 values by default through `PaddleModelFiles`. An explicit hash map is required to evaluate a different model revision; passing an empty map deliberately disables integrity checks.
 
-Run recognition off the main thread. Calls on one engine instance are serialized. Cancellation cannot interrupt an ONNX inference already in progress; it is checked before and after the upstream inference pipeline.
+Run recognition off the main thread. Calls on one engine instance are serialized. Cancellation cannot interrupt an ONNX inference already in progress; it is checked between preprocessing, ONNX inference, postprocessing, and crop batches.
 
 ## Validation
 
-The Android instrumentation test loads the pinned PP-OCRv6-small weights into ONNX Runtime, renders Japanese text into a bitmap, executes the complete detection + recognition pipeline, and asserts Japanese output plus valid bounds and confidence values. This is an emulator smoke test, not an accuracy benchmark or a substitute for testing on a physical ARM64 device.
+The Android instrumentation test loads the pinned PP-OCRv6-small weights into ONNX Runtime, renders Japanese text into a bitmap, executes the complete detection + recognition pipeline, and asserts Japanese output plus valid bounds and confidence values. It also runs the same real FGO JP screenshot used by the Tesseract fixture and applies the same minimum 3-of-7 navigation-label gate. This is an emulator accuracy regression gate, not a broad accuracy benchmark or a substitute for testing on a physical ARM64 device.
+
+## Writing direction limitation
+
+This adapter is intended for horizontal Japanese/English UI and dialogue. The default AUTO mode uses a crop-aspect heuristic for rotated text; it is not a Japanese vertical-writing classifier. Explicit `OcrWritingDirection.VERTICAL` is rejected rather than silently returning unreliable column order. For upright vertical Japanese, use the Tesseract adapter with `jpn_vert` and `PSM_SINGLE_BLOCK_VERT_TEXT`, and evaluate the result on representative FGO screens.
 
 Upstream source: PaddlePaddle/PaddleOCR commit `5cf92330404ea5860077b488557bdce2268e980e`. Source files retain Apache-2.0 headers; see UPSTREAM_LICENSE_APACHE_2.0.

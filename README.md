@@ -8,9 +8,9 @@ The library is designed to run locally on the device. A network connection or pa
 
 ## Project status
 
-**Experimental Tesseract adapter; not production-ready.** The feature/tesseract-jp-en-poc branch integrates Tesseract4Android 4.9.0 and includes instrumented smoke tests using pinned official tessdata_fast models. The tests exercise synthetic English and Japanese text, word bounds, language switching, missing models, closed-engine behavior, and pre-cancelled requests.
+**Experimental Tesseract and PaddleOCR adapters; not production-ready.** The current feature branch contains Tesseract4Android 4.9.0 and PP-OCRv6 Small through ONNX Runtime. CI pins model revisions and checks their hashes. Tests now include synthetic Japanese/English inputs, Tesseract vertical Japanese, and the same real FGO JP screenshot for both OCR engines.
 
-Passing compilation or emulator smoke tests does not establish accuracy on real game screenshots or performance on physical ARM64 devices. The adapter remains experimental until it is benchmarked with representative FGO JP/NA captures and tested on physical Android hardware.
+The real FGO screenshot is a narrow regression fixture, not proof of general game-text accuracy. In the latest completed Android CI run for PR #6 (head `10f1d463`), PP-OCRv6 Small recognized 5/7 target navigation labels and passed its instrumentation test; Tesseract recognized 0/7 labels and remains diagnostic for this FGO UI. The Tesseract vertical Japanese smoke test passed in that run. These results establish an initial comparison on one screenshot only. No physical ARM64 benchmark has yet established latency, peak memory, battery impact, or production readiness.
 
 ## Goals
 
@@ -37,14 +37,14 @@ Passing compilation or emulator smoke tests does not establish accuracy on real 
 - Compile SDK: 36.
 - Java target: 17.
 - Public model/API: OcrInput, TextBounds, TextRegion, OcrOptions, OcrResult, and OcrEngine.
-- Experimental Tesseract4Android 4.9.0 adapter using Tesseract 5.5.1.
-- Language hints use BCP-47 tags (ja, en) mapped to jpn and eng.
-- Japanese writing direction can be hinted as automatic, horizontal, or vertical; vertical recognition has not yet been validated against a dedicated vertical Japanese model.
-- Word-level text, bounding boxes, and confidence are returned from Tesseract's result iterator.
-- Recognition uses Tesseract4Android's interruptible hOCR recognition path so TessBaseAPI.stop() can interrupt the native recognition operation.
-- Typed errors, cancellation checkpoints, affine coordinate transforms, and scoped CPU-readable Bitmap access are implemented provisionally.
-- Instrumented smoke tests download pinned model fixtures in CI; model files are not committed or bundled in the library.
-- GitHub Actions builds debug/release variants and runs emulator instrumentation tests.
+- Experimental Tesseract4Android 4.9.0 adapter using Tesseract 5.5.1, with pinned `eng`, `jpn`, and `jpn_vert` test models.
+- Experimental PaddleOCR adapter using official PP-OCRv6 Small ONNX detection and recognition models, ONNX Runtime 1.21.1, and OpenCV 5.1.0.
+- Language hints use BCP-47 tags; Tesseract maps `ja`/`en` to `jpn`/`eng`. Paddle uses its multilingual model and does not falsely label a caller hint as detected language.
+- Tesseract has horizontal and vertical segmentation profiles. Paddle is intended for horizontal UI/dialogue; explicit vertical writing is rejected until a dedicated orientation pipeline is validated.
+- Both engines return text regions, original-image bounds, and confidence where available.
+- Typed errors, cancellation checkpoints, affine coordinate transforms, scoped CPU-readable Bitmap access, model SHA-256 validation, and per-engine resource cleanup are implemented provisionally.
+- CI stages pinned models and the same real FGO JP screenshot for both engines. The latest completed PR #6 run reports 0/7 exact navigation labels for Tesseract and 5/7 for PP-OCRv6 Small; Paddle's current provisional gate is 5 of 7. Tesseract remains a diagnostic comparison for this FGO fixture.
+- GitHub Actions builds debug/release variants and runs emulator instrumentation tests. The latest PR head's required checks passed; physical-device validation and a broader labeled corpus are still required.
 
 See the preflight audit (docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
 

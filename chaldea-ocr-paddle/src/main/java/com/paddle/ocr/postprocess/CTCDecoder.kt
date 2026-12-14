@@ -17,49 +17,68 @@ package com.paddle.ocr.postprocess
 object CTCDecoder {
     private const val BLANK_IDX = 0
 
-    fun decode(output: FloatArray, shape: LongArray, characterList: List<String>): List<Pair<String, Float>> {
+    fun decode(
+        output: FloatArray,
+        shape: LongArray,
+        characterList: List<String>,
+    ): List<Pair<String, Float>> {
+        require(shape.size == 3) { "CTC output must have [batch, time, classes] dimensions." }
+        require(shape.all { it > 0L && it <= Int.MAX_VALUE.toLong() }) {
+            "CTC output dimensions must be positive and fit in an Int."
+        }
+        require(characterList.isNotEmpty()) { "CTC character dictionary cannot be empty." }
+
         val batchSize = shape[0].toInt()
         val timeSteps = shape[1].toInt()
         val numClasses = shape[2].toInt()
+        require(numClasses == characterList.size + 1) {
+            "CTC output has $numClasses classes, but dictionary plus blank requires ${characterList.size + 1}."
+        }
+        val expectedValues = batchSize.toLong() * timeSteps.toLong() * numClasses.toLong()
+        require(expectedValues <= Int.MAX_VALUE && output.size.toLong() == expectedValues) {
+            "CTC output contains ${output.size} values, expected $expectedValues."
+        }
 
-        val results = mutableListOf<Pair<String, Float>>()
-        for (b in 0 until batchSize) {
-            val baseOffset = b * timeSteps * numClasses
-
+        val results = ArrayList<Pair<String, Float>>(batchSize)
+        for (batchIndex in 0 until batchSize) {
+            val baseOffset = batchIndex * timeSteps * numClasses
             val indices = IntArray(timeSteps)
-            val probs = FloatArray(timeSteps)
-            for (t in 0 until timeSteps) {
-                val offset = baseOffset + t * numClasses
-                var maxIdx = 0
-                var maxVal = output[offset]
-                for (c in 1 until numClasses) {
-                    val v = output[offset + c]
-                    if (v > maxVal) {
-                        maxVal = v
-                        maxIdx = c
+            val probabilities = FloatArray(timeSteps)
+
+            for (timeIndex in 0 until timeSteps) {
+                val offset = baseOffset + timeIndex * numClasses
+                var maxIndex = 0
+                var maxValue = output[offset]
+                for (classIndex in 1 until numClasses) {
+                    val value = output[offset + classIndex]
+                    if (value > maxValue) {
+                        maxValue = value
+                        maxIndex = classIndex
                     }
                 }
-                indices[t] = maxIdx
-                probs[t] = maxVal
+                indices[timeIndex] = maxIndex
+                probabilities[timeIndex] = maxValue
             }
 
-            val keptProbs = mutableListOf<Float>()
-            val sb = StringBuilder()
-            var prevIdx = -1
-            for (t in 0 until timeSteps) {
-                val idx = indices[t]
-                if (idx != BLANK_IDX && idx != prevIdx) {
-                    val charIdx = idx - 1
-                    if (charIdx >= 0 && charIdx < characterList.size) {
-                        sb.append(characterList[charIdx])
-                        keptProbs.add(probs[t])
-                    }
+            val keptProbabilities = ArrayList<Float>()
+            val text = StringBuilder()
+            var previousIndex = -1
+            for (timeIndex in 0 until timeSteps) {
+                val index = indices[timeIndex]
+                if (index != BLANK_IDX && index != previousIndex) {
+                    val characterIndex = index - 1
+                    text.append(characterList[characterIndex])
+                    keptProbabilities.add(probabilities[timeIndex])
                 }
-                prevIdx = idx
+                previousIndex = index
             }
 
-            val confidence = if (keptProbs.isNotEmpty()) keptProbs.average().toFloat() else 0f
-            results.add(Pair(sb.toString(), confidence))
+            val confidence = if (keptProbabilities.isNotEmpty()) {
+                keptProbabilities.average().toFloat()
+            } else {
+                0f
+            }
+            results.add(text.toString() to confidence)
         }
         return results
     }

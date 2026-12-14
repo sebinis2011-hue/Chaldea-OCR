@@ -55,18 +55,22 @@ object BitmapUtils {
 
     private fun bitmapToMat(bitmap: Bitmap, colorConversionCode: Int): Mat {
         val bmp = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-        val rgba = Mat(bmp.height, bmp.width, CvType.CV_8UC4)
-        val dst = Mat()
-        return try {
-            Utils.bitmapToMat(bmp, rgba)
-            Imgproc.cvtColor(rgba, dst, colorConversionCode)
-            dst
-        } catch (t: Throwable) {
-            dst.release()
-            throw t
+            ?: throw IllegalArgumentException("Could not create a CPU-readable ARGB_8888 bitmap copy.")
+        var rgba: Mat? = null
+        var output: Mat? = null
+        try {
+            val rgbaMat = Mat(bmp.height, bmp.width, CvType.CV_8UC4)
+            rgba = rgbaMat
+            val outputMat = Mat()
+            output = outputMat
+            Utils.bitmapToMat(bmp, rgbaMat)
+            Imgproc.cvtColor(rgbaMat, outputMat, colorConversionCode)
+            output = null // Transfer ownership to the caller.
+            return outputMat
         } finally {
             bmp.recycle()
-            rgba.release()
+            rgba?.release()
+            output?.release()
         }
     }
 }

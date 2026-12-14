@@ -45,6 +45,30 @@ object DBPostProcessor {
         originalW: Int,
     ): List<OCRBox> {
         require(boxType == "quad") { "Only DBPostProcess box_type=quad is supported" }
+        require(predShape.size == 4) {
+            "Detection output must have [batch, channels, height, width] dimensions."
+        }
+        require(predShape[0] == 1L && predShape[1] == 1L) {
+            "Detection output must contain one probability map."
+        }
+        require(predShape[2] in 1L..Int.MAX_VALUE.toLong() &&
+            predShape[3] in 1L..Int.MAX_VALUE.toLong()) {
+            "Detection output dimensions must be positive and fit in an Int."
+        }
+        require(pred.size.toLong() == predShape[2] * predShape[3]) {
+            "Detection probability data length does not match its output shape."
+        }
+        require(thresh.isFinite() && thresh in 0f..1f) {
+            "Detection threshold must be finite and between 0 and 1."
+        }
+        require(boxThresh.isFinite() && boxThresh in 0f..1f) {
+            "Detection box threshold must be finite and between 0 and 1."
+        }
+        require(unclipRatio.isFinite() && unclipRatio > 0f) {
+            "Detection unclip ratio must be finite and positive."
+        }
+        require(maxCandidates > 0) { "Detection maxCandidates must be positive." }
+        require(originalH > 0 && originalW > 0) { "Original image dimensions must be positive." }
 
         val pH = predShape[2].toInt()
         val pW = predShape[3].toInt()
@@ -52,34 +76,55 @@ object DBPostProcessor {
         val scaleY = originalH.toDouble() / pH
         val normalizedScoreMode = scoreMode.lowercase()
 
-        val rawProb = Mat(pH, pW, CvType.CV_32FC1)
-        val mask = Mat(pH, pW, CvType.CV_8UC1)
+        val rawProb = Mat()
+        var mask: Mat? = null
         val contours = mutableListOf<MatOfPoint>()
-        val hierarchy = Mat()
-        var contourMask = mask
+        var hierarchy: Mat? = null
+        var contourMask: Mat? = null
 
         return try {
+            rawProb.create(pH, pW, CvType.CV_32FC1)
+            val maskMat = Mat(pH, pW, CvType.CV_8UC1)
+            mask = maskMat
+            val hierarchyMat = Mat()
+            hierarchy = hierarchyMat
+
             rawProb.put(0, 0, pred)
             val threshMat = Mat()
             try {
                 Imgproc.threshold(rawProb, threshMat, thresh.toDouble(), 255.0, Imgproc.THRESH_BINARY)
-                threshMat.convertTo(mask, CvType.CV_8UC1)
+                threshMat.convertTo(maskMat, CvType.CV_8UC1)
             } finally {
                 threshMat.release()
             }
 
-            contourMask = if (useDilation) {
+            val activeContourMask = if (useDilation) {
                 val kernel = Mat.ones(2, 2, CvType.CV_8UC1)
+                var dilated: Mat? = null
                 try {
-                    Mat().also { Imgproc.dilate(mask, it, kernel) }
+                    val dilatedMat = Mat()
+                    dilated = dilatedMat
+                    Imgproc.dilate(maskMat, dilatedMat, kernel)
+                    dilated = null
+                    dilatedMat
+                } catch (error: Throwable) {
+                    dilated?.release()
+                    throw error
                 } finally {
                     kernel.release()
                 }
             } else {
-                mask
+                maskMat
             }
+            contourMask = activeContourMask
 
-            Imgproc.findContours(contourMask, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+            Imgproc.findContours(
+                activeContourMask,
+                contours,
+                hierarchyMat,
+                Imgproc.RETR_LIST,
+                Imgproc.CHAIN_APPROX_SIMPLE,
+            )
             val boxes = mutableListOf<OCRBox>()
             val numContours = minOf(contours.size, maxCandidates)
             for (index in 0 until numContours) {
@@ -139,12 +184,12 @@ object DBPostProcessor {
             }
             boxes
         } finally {
-            hierarchy.release()
-            if (contourMask !== mask) {
-                contourMask.release()
+            hierarchy?.release()
+            if (contourMask != null && contourMask !== mask) {
+                contourMask?.release()
             }
             contours.forEach { it.release() }
-            mask.release()
+            mask?.release()
             rawProb.release()
         }
     }
@@ -173,18 +218,21 @@ object DBPostProcessor {
         val ymax = points.maxOf { kotlin.math.ceil(it.y).toInt() }.coerceIn(0, h - 1)
 
         val mask = Mat(ymax - ymin + 1, xmax - xmin + 1, CvType.CV_8UC1, Scalar(0.0))
-        val pts = MatOfPoint().apply {
-            fromList(
+        var pts: MatOfPoint? = null
+        var roi: Mat? = null
+        try {
+            val pointsMat = MatOfPoint()
+            pts = pointsMat
+            pointsMat.fromList(
                 points.map { Point((it.x - xmin).toInt().toDouble(), (it.y - ymin).toInt().toDouble()) }
             )
+            Imgproc.fillPoly(mask, mutableListOf(pointsMat), Scalar(1.0))
+            roi = probMap.submat(ymin, ymax + 1, xmin, xmax + 1)
+            return Core.mean(roi, mask).`val`[0].toFloat()
+        } finally {
+            roi?.release()
+            pts?.release()
+            mask.release()
         }
-        Imgproc.fillPoly(mask, mutableListOf(pts), Scalar(1.0))
-
-        val roi = probMap.submat(ymin, ymax + 1, xmin, xmax + 1)
-        val mean = Core.mean(roi, mask)
-        roi.release()
-        mask.release()
-        pts.release()
-        return mean.`val`[0].toFloat()
     }
 }

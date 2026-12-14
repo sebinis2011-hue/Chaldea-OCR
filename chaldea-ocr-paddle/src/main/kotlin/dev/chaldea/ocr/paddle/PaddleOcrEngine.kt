@@ -18,7 +18,7 @@ import org.opencv.android.OpenCVLoader
 /**
  * Optional PP-OCRv6 Android adapter. Run recognize() off the main thread.
  * An in-flight ONNX Runtime call cannot be forcibly interrupted; cancellation
- * is checked before and after the upstream inference pipeline.
+ * is checked between preprocessing, ONNX inference, postprocessing, and crop batches.
  */
 class PaddleOcrEngine(
     modelFiles: PaddleModelFiles,
@@ -38,7 +38,7 @@ class PaddleOcrEngine(
                 PaddleOCRConfig(),
                 EngineConfig(numThreads = numThreads.coerceIn(1, 4)),
             )
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             throw OcrException(OcrErrorCode.ENGINE_INITIALIZATION_FAILED, "Could not initialize PaddleOCR. Verify model files and native dependencies.", t)
         }
     }
@@ -56,13 +56,22 @@ class PaddleOcrEngine(
             if (options.languageTags.size > 1) {
                 throw OcrException(OcrErrorCode.INVALID_INPUT, "Use one language hint per recognition call.")
             }
+            if (options.writingDirection == dev.chaldea.ocr.OcrWritingDirection.VERTICAL) {
+                throw OcrException(
+                    OcrErrorCode.INVALID_INPUT,
+                    "PP-OCRv6 Small in this adapter has no Japanese vertical-text orientation model. " +
+                        "Use the Tesseract adapter with the pinned jpn_vert model for vertical writing.",
+                )
+            }
             val started = System.nanoTime()
             val run = input.acquireCpuBitmap().use { lease ->
                 cancellationSignal?.throwIfCanceled()
-                engine.run(lease.bitmap)
+                engine.run(lease.bitmap, options.maxRegions, options.writingDirection) {
+                    cancellationSignal?.throwIfCanceled()
+                }
             }
             cancellationSignal?.throwIfCanceled()
-            val regions = run.results.asSequence().take(options.maxRegions).mapNotNull { item ->
+            val regions = run.results.asSequence().mapNotNull { item ->
                 val xs = item.box.points.map { it.x }
                 val ys = item.box.points.map { it.y }
                 val left = kotlin.math.floor(xs.minOrNull() ?: return@mapNotNull null).toInt().coerceIn(0, input.width)
@@ -73,7 +82,9 @@ class PaddleOcrEngine(
                     text = item.text,
                     bounds = TextBounds(left, top, right, bottom),
                     confidence = item.confidence.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
-                    languageTag = options.languageTags.singleOrNull(),
+                    // PP-OCRv6 Small uses one multilingual dictionary; a caller hint
+                    // does not prove which language this particular region contains.
+                    languageTag = null,
                 )
             }.toList()
             return OcrResult(
@@ -87,7 +98,7 @@ class PaddleOcrEngine(
             throw e
         } catch (e: OperationCanceledException) {
             throw OcrException(OcrErrorCode.CANCELLED, "PaddleOCR recognition was cancelled.", e)
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             if (cancellationSignal?.isCanceled == true) {
                 throw OcrException(OcrErrorCode.CANCELLED, "PaddleOCR recognition was cancelled.", t)
             }
@@ -99,6 +110,10 @@ class PaddleOcrEngine(
     override fun close() {
         if (closed) return
         closed = true
-        runCatching { engine.release() }
+        try {
+            engine.release()
+        } catch (_: Exception) {
+            // Best-effort native cleanup; fatal JVM errors must still propagate.
+        }
     }
 }

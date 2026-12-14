@@ -24,6 +24,7 @@ import com.paddle.ocr.model.OCRResult
 import com.paddle.ocr.postprocess.BoxSorter
 import com.paddle.ocr.postprocess.QuadTextCrop
 import com.paddle.ocr.util.BitmapUtils
+import dev.chaldea.ocr.OcrWritingDirection
 
 class OCREngine(
     modelDirectory: File,
@@ -40,39 +41,67 @@ class OCREngine(
             ortManager.loadModels(File(modelDirectory, "det/inference.onnx"), File(modelDirectory, "rec/inference.onnx"))
             val recModelConfig = ModelConfig.parse(File(modelDirectory, "rec/inference.yml"))
             recModelConfig
-        } catch (t: Throwable) {
-            ortManager.release()
-            throw t
+        } catch (error: Throwable) {
+            try {
+                ortManager.release()
+            } catch (cleanup: Throwable) {
+                error.addSuppressed(cleanup)
+            }
+            throw error
         }
         detectionEngine = DetectionEngine(ortManager, config)
         recognitionEngine = RecognitionEngine(ortManager, configured.characterList)
     }
 
-    fun run(bitmap: Bitmap): OCREngineResult {
+    fun run(
+        bitmap: Bitmap,
+        maxRegions: Int = Int.MAX_VALUE,
+        writingDirection: OcrWritingDirection = OcrWritingDirection.AUTO,
+        cancellationCheck: () -> Unit = {},
+    ): OCREngineResult {
+        require(maxRegions > 0) { "maxRegions must be greater than zero." }
         val srcMat = BitmapUtils.bitmapToBGRMat(bitmap)
-        return runWithOwnedMat(srcMat)
+        return runWithOwnedMat(srcMat, maxRegions, writingDirection, cancellationCheck)
     }
 
-    fun run(imageBytes: ByteArray): OCREngineResult {
+    fun run(
+        imageBytes: ByteArray,
+        maxRegions: Int = Int.MAX_VALUE,
+        writingDirection: OcrWritingDirection = OcrWritingDirection.AUTO,
+        cancellationCheck: () -> Unit = {},
+    ): OCREngineResult {
+        require(maxRegions > 0) { "maxRegions must be greater than zero." }
         val srcMat = BitmapUtils.imdecodeBGR(imageBytes)
         if (srcMat.empty()) {
             srcMat.release()
             throw OCRError.InvalidImage()
         }
-        return runWithOwnedMat(srcMat)
+        return runWithOwnedMat(srcMat, maxRegions, writingDirection, cancellationCheck)
     }
 
-    private fun runWithOwnedMat(srcMat: org.opencv.core.Mat): OCREngineResult {
+    private fun runWithOwnedMat(
+        srcMat: org.opencv.core.Mat,
+        maxRegions: Int,
+        writingDirection: OcrWritingDirection,
+        cancellationCheck: () -> Unit,
+    ): OCREngineResult {
         return try {
-            run(srcMat)
+            run(srcMat, maxRegions, writingDirection, cancellationCheck)
         } finally {
             srcMat.release()
         }
     }
 
-    private fun run(srcMat: org.opencv.core.Mat): OCREngineResult {
+    private fun run(
+        srcMat: org.opencv.core.Mat,
+        maxRegions: Int,
+        writingDirection: OcrWritingDirection,
+        cancellationCheck: () -> Unit,
+    ): OCREngineResult {
         val totalStart = System.currentTimeMillis()
-        val detResult = detectionEngine.detect(srcMat)
+        cancellationCheck()
+        val detResult = detectionEngine.detect(srcMat, cancellationCheck)
+        cancellationCheck()
         val boxes = detResult.boxes
 
         if (boxes.isEmpty()) {
@@ -92,7 +121,8 @@ class OCREngine(
         }
 
         // 2. Sort boxes
-        val sortedBoxes = BoxSorter.sortInReadingOrder(boxes)
+        // Bound crop creation and recognition work before it reaches ONNX.
+        val sortedBoxes = BoxSorter.sortInReadingOrder(boxes).take(maxRegions)
 
         // 3. Crop and recognize text regions
         var totalRecPreMs = 0L
@@ -109,20 +139,21 @@ class OCREngine(
             val batchCrops = mutableListOf<org.opencv.core.Mat>()
             val batchBoxIndices = mutableListOf<Int>()
             var next = i
-            while (next < sortedBoxes.size && batchCrops.size < batchSize) {
-                val crop = QuadTextCrop.crop(srcMat, sortedBoxes[next])
-                if (crop.rows() > 0 && crop.cols() > 0) {
-                    batchCrops.add(crop)
-                    batchBoxIndices.add(next)
-                } else {
-                    crop.release()
-                }
-                next++
-            }
-
             try {
+                while (next < sortedBoxes.size && batchCrops.size < batchSize) {
+                    cancellationCheck()
+                    val crop = QuadTextCrop.crop(srcMat, sortedBoxes[next], writingDirection)
+                    if (crop.rows() > 0 && crop.cols() > 0) {
+                        batchCrops.add(crop)
+                        batchBoxIndices.add(next)
+                    } else {
+                        crop.release()
+                    }
+                    next++
+                }
+
                 if (batchCrops.isNotEmpty()) {
-                    val batchResult = recognitionEngine.recognize(batchCrops)
+                    val batchResult = recognitionEngine.recognize(batchCrops, cancellationCheck)
                     totalRecPreMs += batchResult.preprocessMs
                     totalRecInfMs += batchResult.inferenceMs
                     totalRecPostMs += batchResult.postprocessMs
@@ -130,6 +161,16 @@ class OCREngine(
                     recInputShapes.add(batchResult.inputShape)
                     if (batchSize == 1) {
                         perLineRecMs.add(batchResult.timeMs)
+                    }
+
+                    if (batchResult.texts.size != batchBoxIndices.size) {
+                        throw OCRError.InferenceFailed(
+                            "recognition",
+                            IllegalStateException(
+                                "Recognizer returned ${batchResult.texts.size} texts for " +
+                                    "${batchBoxIndices.size} crops.",
+                            ),
+                        )
                     }
 
                     for (j in batchResult.texts.indices) {

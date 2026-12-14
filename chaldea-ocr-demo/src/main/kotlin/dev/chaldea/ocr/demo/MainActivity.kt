@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
@@ -27,7 +28,10 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var chooseButton: Button
-    private var modelsReady = false
+    @Volatile private var modelsReady = false
+    @Volatile private var destroyed = false
+    // Accessed only on the single worker thread, including the queued close in onDestroy().
+    private var paddleEngine: PaddleOcrEngine? = null
     private val modelRoot by lazy { File(filesDir, "paddleocr-models") }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,9 +66,10 @@ class MainActivity : Activity() {
         root.addView(chooseButton)
         val scroll = ScrollView(this)
         scroll.addView(output)
-        root.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
         setContentView(root)
 
         prepareModels()
@@ -77,28 +82,28 @@ class MainActivity : Activity() {
                 downloadVerified(
                     base + "PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx",
                     File(modelRoot, "det/inference.onnx"),
-                    "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e"
+                    "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
                 )
                 downloadVerified(
                     base + "PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.onnx",
                     File(modelRoot, "rec/inference.onnx"),
-                    "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"
+                    "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
                 )
                 downloadVerified(
                     base + "PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.yml",
                     File(modelRoot, "rec/inference.yml"),
-                    "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1"
+                    "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1",
                 )
                 PaddleModelFiles(modelRoot).validate()
                 modelsReady = true
-                runOnUiThread {
+                postUi {
                     status.text = "Modelos PP-OCRv6-small listos. Selecciona una captura."
                     chooseButton.isEnabled = true
                 }
-            } catch (t: Throwable) {
-                runOnUiThread {
+            } catch (error: Exception) {
+                postUi {
                     status.text = "No se pudieron preparar los modelos: " +
-                        (t.message ?: t.javaClass.simpleName)
+                        (error.message ?: error.javaClass.simpleName)
                 }
             }
         }
@@ -106,7 +111,10 @@ class MainActivity : Activity() {
 
     private fun downloadVerified(url: String, destination: File, expectedSha256: String) {
         if (destination.isFile && sha256(destination) == expectedSha256) return
-        destination.parentFile?.mkdirs()
+        val parent = destination.parentFile ?: error("Ruta de modelo inválida.")
+        if (!parent.isDirectory) {
+            check(parent.mkdirs() && parent.isDirectory) { "No se pudo crear el directorio del modelo." }
+        }
         val temporary = File(destination.parentFile, destination.name + ".download")
         temporary.delete()
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -134,6 +142,9 @@ class MainActivity : Activity() {
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             check(actual == expectedSha256) { "SHA-256 incorrecto para " + destination.name }
+            if (destination.exists()) {
+                check(destination.delete()) { "No se pudo reemplazar " + destination.name }
+            }
             check(temporary.renameTo(destination)) { "No se pudo guardar " + destination.name }
         } finally {
             connection.disconnect()
@@ -167,28 +178,25 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != PICK_IMAGE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        if (!modelsReady) return
+        if (!modelsReady || destroyed) return
         chooseButton.isEnabled = false
         status.text = "Reconociendo texto japonés…"
         worker.execute {
             var bitmap: Bitmap? = null
             try {
-                bitmap = contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it)
-                } ?: error("No se pudo abrir la imagen.")
-                val engine = PaddleOcrEngine(PaddleModelFiles(modelRoot))
-                val result = try {
-                    engine.recognize(
-                        OcrInput(bitmap),
-                        OcrOptions(
-                            languageTags = listOf("ja"),
-                            maxRegions = 256,
-                            writingDirection = OcrWritingDirection.HORIZONTAL
-                        )
-                    )
-                } finally {
-                    engine.close()
+                val image = decodeBitmap(uri)
+                bitmap = image
+                val engine = paddleEngine ?: PaddleOcrEngine(PaddleModelFiles(modelRoot)).also {
+                    paddleEngine = it
                 }
+                val result = engine.recognize(
+                    OcrInput(image),
+                    OcrOptions(
+                        languageTags = listOf("ja"),
+                        maxRegions = 256,
+                        writingDirection = OcrWritingDirection.HORIZONTAL,
+                    ),
+                )
                 val groups = GameTextLayout.group(result)
                 val groupLines = groups.flatMap { group ->
                     val heading = when (group.kind) {
@@ -210,14 +218,14 @@ class MainActivity : Activity() {
                     "\nTiempo OCR: " + (result.processingTimeMillis ?: -1) + " ms" +
                     "\nMotor: " + result.engineId + "\n\n" +
                     if (groupLines.isEmpty()) "(No se detectó texto.)" else groupLines.joinToString("\n")
-                runOnUiThread {
+                postUi {
                     status.text = "Reconocimiento terminado."
                     output.text = report
                     chooseButton.isEnabled = true
                 }
-            } catch (t: Throwable) {
-                runOnUiThread {
-                    status.text = "Error OCR: " + (t.message ?: t.javaClass.simpleName)
+            } catch (error: Exception) {
+                postUi {
+                    status.text = "Error OCR: " + (error.message ?: error.javaClass.simpleName)
                     chooseButton.isEnabled = true
                 }
             } finally {
@@ -226,12 +234,46 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun decodeBitmap(uri: Uri): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val boundsStream = contentResolver.openInputStream(uri) ?: error("No se pudo abrir la imagen.")
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "La imagen no tiene dimensiones válidas." }
+
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > MAX_DECODE_DIMENSION) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: error("No se pudo decodificar la imagen.")
+    }
+
+    private fun postUi(action: () -> Unit) {
+        if (destroyed) return
+        runOnUiThread {
+            if (!destroyed && !isFinishing) action()
+        }
+    }
+
     override fun onDestroy() {
+        destroyed = true
+        // Queue native cleanup behind any active recognition so sessions are
+        // never closed while ONNX Runtime is using them.
+        worker.execute {
+            paddleEngine?.close()
+            paddleEngine = null
+        }
         worker.shutdown()
         super.onDestroy()
     }
 
     companion object {
         private const val PICK_IMAGE = 42
+        private const val MAX_DECODE_DIMENSION = 4096
     }
 }

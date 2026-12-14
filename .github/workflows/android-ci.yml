@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen]
   pull_request:
     branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
   workflow_dispatch:
@@ -146,8 +146,23 @@ jobs:
           mkdir -p chaldea-ocr/src/androidTest/assets/tessdata
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn_vert.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn_vert.traineddata
           echo "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2  chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata" | sha256sum --check
           echo "1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d  chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata" | sha256sum --check
+          echo "bf1e2640954691797e2dc14f38533e601b59ee37958698ae0f0b81dc6f09c71b  chaldea-ocr/src/androidTest/assets/tessdata/jpn_vert.traineddata" | sha256sum --check
+
+      - name: Stage real FGO JP screenshot fixture for instrumentation
+        run: |
+          mkdir -p chaldea-ocr/src/androidTest/assets/fixtures
+          mkdir -p chaldea-ocr-paddle/src/androidTest/assets/fixtures
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.json chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.json
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.json chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.json
+          test -s chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          test -s chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.json
+          test -s chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          test -s chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.json
 
       - name: Download and verify official PP-OCRv6-small models
         run: |
@@ -180,7 +195,7 @@ jobs:
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.
       - name: Run Android instrumentation tests (manual dispatch)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -194,10 +209,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           emulator-boot-timeout: 1200
           script: |
-            test_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest || test_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; exit "$test_exit"
+            ocr_exit=0; paddle_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest || ocr_exit=$?; adb logcat -d > ocr-instrumentation-logcat.txt; ./gradlew --no-daemon --stacktrace :chaldea-ocr-paddle:connectedDebugAndroidTest || paddle_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; echo "Tesseract instrumentation exit code: $ocr_exit"; echo "PaddleOCR instrumentation exit code: $paddle_exit"; test "$ocr_exit" -eq 0 -a "$paddle_exit" -eq 0
 
       - name: Upload Android instrumentation reports and logcat
-        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen')
         uses: actions/upload-artifact@v4
         with:
           name: android-instrumentation-diagnostics
@@ -207,4 +222,5 @@ jobs:
             chaldea-ocr/build/outputs/androidTest-results/connected/debug/
             chaldea-ocr-paddle/build/reports/androidTests/connected/debug/
             chaldea-ocr-paddle/build/outputs/androidTest-results/connected/debug/
+            ocr-instrumentation-logcat.txt
             paddle-instrumentation-logcat.txt

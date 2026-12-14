@@ -26,14 +26,14 @@ data class ModelConfig(
             val content = try {
                 if (!configFile.isFile || configFile.length() <= 0L) throw java.io.FileNotFoundException(assetPath)
                 configFile.bufferedReader().use { it.readText() }
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 throw OCRError.ConfigParseFailed(assetPath, t)
             }
             val characterDict = try {
                 extractCharacterDict(content, assetPath)
             } catch (e: OCRError.ConfigParseFailed) {
                 throw e
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 throw OCRError.ConfigParseFailed(assetPath, t)
             }
             val charListWithSpace = characterDict.toMutableList().apply {

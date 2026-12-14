@@ -33,7 +33,7 @@ data class DetPreprocessResult(
 object DetPreprocessor {
     private val mean = doubleArrayOf(0.485, 0.456, 0.406)
     private val std = doubleArrayOf(0.229, 0.224, 0.225)
-    private const val scale = 1.0 / 255.0
+    private const val SCALE = 1.0 / 255.0
 
     fun preprocess(
         bitmap: Bitmap,
@@ -42,62 +42,90 @@ object DetPreprocessor {
         maxSideLimit: Int,
         imgMode: String,
     ): DetPreprocessResult {
-        val src = BitmapUtils.bitmapToBGRMat(bitmap)
+        val source = BitmapUtils.bitmapToBGRMat(bitmap)
         return try {
-            preprocess(src, limitSideLen, limitType, maxSideLimit, imgMode)
+            preprocess(source, limitSideLen, limitType, maxSideLimit, imgMode)
         } finally {
-            src.release()
+            source.release()
         }
     }
 
     fun preprocess(
-        src: Mat,
+        source: Mat,
         limitSideLen: Int,
         limitType: String,
         maxSideLimit: Int,
         imgMode: String,
     ): DetPreprocessResult {
-        val originalH = src.rows()
-        val originalW = src.cols()
-        val input = if (imgMode.uppercase() == "RGB") {
-            Mat().also { Imgproc.cvtColor(src, it, Imgproc.COLOR_BGR2RGB) }
+        require(!source.empty()) { "Detection input image cannot be empty." }
+        val originalHeight = source.rows()
+        val originalWidth = source.cols()
+        require(imgMode.equals("BGR", ignoreCase = true) ||
+            imgMode.equals("RGB", ignoreCase = true)) {
+            "Unsupported detector image mode: $imgMode"
+        }
+        var convertedInput: Mat? = null
+        val input = if (imgMode.equals("RGB", ignoreCase = true)) {
+            val converted = Mat()
+            try {
+                Imgproc.cvtColor(source, converted, Imgproc.COLOR_BGR2RGB)
+                convertedInput = converted
+                converted
+            } catch (error: Throwable) {
+                converted.release()
+                throw error
+            }
         } else {
-            src
+            source
         }
-
-        val resized = ImageUtils.resizeToMultipleOf32(input, limitSideLen, limitType, maxSideLimit)
-        if (input !== src) input.release()
-
-        val h = resized.rows()
-        val w = resized.cols()
-        val floatMat = Mat(h, w, CvType.CV_32FC3)
-        resized.convertTo(floatMat, CvType.CV_32F)
-
+        var resized: Mat? = null
+        val floatMat = Mat()
         val channels = mutableListOf<Mat>()
-        Core.split(floatMat, channels)
-        for (c in 0..2) {
-            Core.multiply(channels[c], Scalar(scale), channels[c])
-            Core.subtract(channels[c], Scalar(mean[c]), channels[c])
-            Core.divide(channels[c], Scalar(std[c]), channels[c])
-        }
-        resized.release()
-        floatMat.release()
 
-        val channelSize = h * w
-        val tensorData = FloatArray(3 * channelSize)
-        for (c in 0..2) {
-            val chan = channels[c]
-            val buf = FloatArray(channelSize)
-            chan.get(0, 0, buf)
-            System.arraycopy(buf, 0, tensorData, c * channelSize, channelSize)
-            chan.release()
-        }
+        try {
+            resized = ImageUtils.resizeToMultipleOf32(
+                input,
+                limitSideLen,
+                limitType,
+                maxSideLimit,
+            )
+            val height = resized.rows()
+            val width = resized.cols()
+            resized.convertTo(floatMat, CvType.CV_32F)
+            Core.split(floatMat, channels)
+            check(channels.size == 3) { "Expected a three-channel detector input." }
 
-        return DetPreprocessResult(
-            tensorData = tensorData,
-            shape = longArrayOf(1, 3, h.toLong(), w.toLong()),
-            originalH = originalH,
-            originalW = originalW,
-        )
+            val channelSize = height * width
+            val tensorData = FloatArray(3 * channelSize)
+            for (channelIndex in 0..2) {
+                val channel = channels[channelIndex]
+                Core.multiply(channel, Scalar(SCALE), channel)
+                Core.subtract(channel, Scalar(mean[channelIndex]), channel)
+                Core.divide(channel, Scalar(std[channelIndex]), channel)
+
+                val buffer = FloatArray(channelSize)
+                val copiedBytes = channel.get(0, 0, buffer)
+                // OpenCV Java Mat.get(float[]) returns bytes copied, not float elements.
+                val expectedBytes = buffer.size * java.lang.Float.BYTES
+                check(copiedBytes == expectedBytes) {
+                    "Could not read the complete detector tensor channel: " +
+                        "copied=$copiedBytes bytes, expected=$expectedBytes, " +
+                        "shape=${channel.rows()}x${channel.cols()}, type=${channel.type()}."
+                }
+                System.arraycopy(buffer, 0, tensorData, channelIndex * channelSize, channelSize)
+            }
+
+            return DetPreprocessResult(
+                tensorData = tensorData,
+                shape = longArrayOf(1, 3, height.toLong(), width.toLong()),
+                originalH = originalHeight,
+                originalW = originalWidth,
+            )
+        } finally {
+            convertedInput?.release()
+            resized?.release()
+            floatMat.release()
+            channels.forEach { it.release() }
+        }
     }
 }

@@ -23,7 +23,15 @@ data class GameTextGroup(
 
 object GameTextLayout {
     private val uiPattern = Regex(
-        pattern = """(?i)^(?:MENU|AP|BP|EXP|Lv\.?\s*\d*|HP|ATK|NP|CE|QP|\d{1,4}(?:/\d{1,4})?|残り\s*\d+日?|期間限定|ウィークリー|ミッション|フレンド|召喚|強化|編成)$"""
+        pattern = """(?i)^(?:MENU|AP|BP|EXP|Lv\.?\s*\d*|HP|ATK|NP|CE|QP|\d{1,4}(?:/\d{1,4})?|残り\s*\d+日?|期間限定|ウィークリー|ミッション|フレンド|召喚|強化|編成|閉じる|ヘルプ)$"""
+    )
+    private val fgoMenuLabels = listOf(
+        "サーヴァント強化",
+        "サーヴァントスキル強化",
+        "概念礼装強化",
+        "概念礼装強化＆進化",
+        "霊基再臨",
+        "サーヴァント進化",
     )
     private val locationTokens = listOf(
         "特異点", "バビロン", "ウルク", "ジグラット", "高台", "廃都",
@@ -33,7 +41,9 @@ object GameTextLayout {
     fun classify(region: TextRegion, imageWidth: Int, imageHeight: Int): GameTextKind {
         val text = region.text.trim()
         if (text.isEmpty()) return GameTextKind.OTHER
-        if (uiPattern.matches(text) || isTinyNoise(text)) return GameTextKind.UI
+        if (uiPattern.matches(text) || fgoMenuLabels.any(text::contains) || isTinyNoise(text)) {
+            return GameTextKind.UI
+        }
 
         if (locationTokens.any(text::contains)) return GameTextKind.LOCATION
 
