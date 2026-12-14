@@ -67,7 +67,9 @@ class FgoJpScreenshotInstrumentedTest {
             val manifest = instrumentation.context.assets.open("fixtures/fgo-jp-terminal.json").bufferedReader().use {
                 JSONObject(it.readText())
             }
+            assertEquals("Fixture annotations must remain human-reviewed", "human_visual_provisional_not_OCR_verified", manifest.getString("annotation_status"))
             val annotations = readAnnotations(manifest)
+            assertEquals("Fixture must retain all seven navigation targets", 7, annotations.count { it.id.startsWith("nav_") })
             assertEquals("Fixture width does not match its annotation manifest", bitmap.width, manifest.getInt("image_width"))
             assertEquals("Fixture height does not match its annotation manifest", bitmap.height, manifest.getInt("image_height"))
 
