@@ -30,13 +30,16 @@ object QuadTextCrop {
     private const val VERTICAL_CROP_RATIO = 1.5
 
     fun crop(src: Mat, box: OCRBox): Mat {
-        // Align with PaddleX CropByPolys.get_minarea_rect_crop: recompute minAreaRect
-        // from the detected quad before perspective transform.
-        val rectPoints = box.points.map { Point(it.x.toDouble(), it.y.toDouble()) }
+        require(!src.empty()) { "Cannot crop text from an empty image." }
+        require(box.points.size == 4) { "Text box must contain four points." }
+
         val rectInput = MatOfPoint2f()
-        rectInput.fromList(rectPoints)
-        val boundingBox = Geometry.minAreaRect(rectInput)
-        rectInput.release()
+        val boundingBox = try {
+            rectInput.fromList(box.points.map { Point(it.x.toDouble(), it.y.toDouble()) })
+            Geometry.minAreaRect(rectInput)
+        } finally {
+            rectInput.release()
+        }
 
         val boxPoints = Array(4) { Point() }
         boundingBox.points(boxPoints)
@@ -46,42 +49,56 @@ object QuadTextCrop {
         val widthBottom = hypot(ordered[2].x - ordered[3].x, ordered[2].y - ordered[3].y)
         val heightLeft = hypot(ordered[0].x - ordered[3].x, ordered[0].y - ordered[3].y)
         val heightRight = hypot(ordered[1].x - ordered[2].x, ordered[1].y - ordered[2].y)
+        val destinationWidth = max(widthTop, widthBottom).toInt().coerceAtLeast(1)
+        val destinationHeight = max(heightLeft, heightRight).toInt().coerceAtLeast(1)
 
-        val dstW = max(widthTop, widthBottom).toInt().coerceAtLeast(1)
-        val dstH = max(heightLeft, heightRight).toInt().coerceAtLeast(1)
-
-        val srcPts = MatOfPoint2f()
-        srcPts.fromList(ordered)
-        val dstPts = MatOfPoint2f()
-        dstPts.fromList(
-            listOf(
-                Point(0.0, 0.0),
-                Point(dstW.toDouble(), 0.0),
-                Point(dstW.toDouble(), dstH.toDouble()),
-                Point(0.0, dstH.toDouble()),
+        val sourcePoints = MatOfPoint2f()
+        val destinationPoints = MatOfPoint2f()
+        val transform = try {
+            sourcePoints.fromList(ordered)
+            destinationPoints.fromList(
+                listOf(
+                    Point(0.0, 0.0),
+                    Point(destinationWidth.toDouble(), 0.0),
+                    Point(destinationWidth.toDouble(), destinationHeight.toDouble()),
+                    Point(0.0, destinationHeight.toDouble()),
+                )
             )
-        )
-        val m = Geometry.getPerspectiveTransform(srcPts, dstPts)
-        srcPts.release()
-        dstPts.release()
-
-        val dst = Mat(dstH, dstW, CvType.CV_8UC3)
-        Imgproc.warpPerspective(
-            src,
-            dst,
-            m,
-            Size(dstW.toDouble(), dstH.toDouble()),
-            Imgproc.INTER_CUBIC,
-            Core.BORDER_REPLICATE,
-        )
-        m.release()
-
-        if (dst.rows().toDouble() / dst.cols() >= VERTICAL_CROP_RATIO) {
-            val rotated = Mat()
-            Core.rotate(dst, rotated, Core.ROTATE_90_COUNTERCLOCKWISE)
-            dst.release()
-            return rotated
+            Geometry.getPerspectiveTransform(sourcePoints, destinationPoints)
+        } finally {
+            sourcePoints.release()
+            destinationPoints.release()
         }
-        return dst
+
+        val destination = Mat(destinationHeight, destinationWidth, CvType.CV_8UC3)
+        try {
+            Imgproc.warpPerspective(
+                src,
+                destination,
+                transform,
+                Size(destinationWidth.toDouble(), destinationHeight.toDouble()),
+                Imgproc.INTER_CUBIC,
+                Core.BORDER_REPLICATE,
+            )
+        } catch (error: Throwable) {
+            destination.release()
+            throw error
+        } finally {
+            transform.release()
+        }
+
+        if (destination.rows().toDouble() / destination.cols() >= VERTICAL_CROP_RATIO) {
+            val rotated = Mat()
+            try {
+                Core.rotate(destination, rotated, Core.ROTATE_90_COUNTERCLOCKWISE)
+                return rotated
+            } catch (error: Throwable) {
+                rotated.release()
+                throw error
+            } finally {
+                destination.release()
+            }
+        }
+        return destination
     }
 }
