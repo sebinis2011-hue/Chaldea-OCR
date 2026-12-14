@@ -186,7 +186,7 @@ jobs:
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.
       - name: Run Android instrumentation tests (manual dispatch)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -203,7 +203,7 @@ jobs:
             test_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest :chaldea-ocr-paddle:connectedDebugAndroidTest || test_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; exit "$test_exit"
 
       - name: Upload Android instrumentation reports and logcat
-        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen')
         uses: actions/upload-artifact@v4
         with:
           name: android-instrumentation-diagnostics
