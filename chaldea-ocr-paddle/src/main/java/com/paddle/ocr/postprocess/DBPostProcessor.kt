@@ -218,18 +218,20 @@ object DBPostProcessor {
         val ymax = points.maxOf { kotlin.math.ceil(it.y).toInt() }.coerceIn(0, h - 1)
 
         val mask = Mat(ymax - ymin + 1, xmax - xmin + 1, CvType.CV_8UC1, Scalar(0.0))
-        val pts = MatOfPoint()
+        var pts: MatOfPoint? = null
         var roi: Mat? = null
         try {
-            pts.fromList(
+            val pointsMat = MatOfPoint()
+            pts = pointsMat
+            pointsMat.fromList(
                 points.map { Point((it.x - xmin).toInt().toDouble(), (it.y - ymin).toInt().toDouble()) }
             )
-            Imgproc.fillPoly(mask, mutableListOf(pts), Scalar(1.0))
+            Imgproc.fillPoly(mask, mutableListOf(pointsMat), Scalar(1.0))
             roi = probMap.submat(ymin, ymax + 1, xmin, xmax + 1)
             return Core.mean(roi, mask).`val`[0].toFloat()
         } finally {
             roi?.release()
-            pts.release()
+            pts?.release()
             mask.release()
         }
     }
