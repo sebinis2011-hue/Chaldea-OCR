@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen]
   pull_request:
     branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
   workflow_dispatch:
@@ -148,6 +148,12 @@ jobs:
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata
           echo "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2  chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata" | sha256sum --check
           echo "1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d  chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata" | sha256sum --check
+
+      - name: Stage real FGO JP screenshot fixture for instrumentation
+        run: |
+          mkdir -p chaldea-ocr/src/androidTest/assets/fixtures
+          cp testdata/fgo-jp/Screenshot_20261210_162710_com.aniplex.fategrandorder.jpg chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
+          test -s chaldea-ocr/src/androidTest/assets/fixtures/fgo-jp-terminal.jpg
 
       - name: Download and verify official PP-OCRv6-small models
         run: |
