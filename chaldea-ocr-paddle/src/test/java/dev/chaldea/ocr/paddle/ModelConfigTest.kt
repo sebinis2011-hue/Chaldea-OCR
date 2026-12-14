@@ -56,14 +56,14 @@ class ModelConfigTest {
         val root = Files.createTempDirectory("paddle-yaml-invalid").toFile()
         try {
             val missingPostProcess = File(root, "missing-post.yml").apply {
-                writeText("Global:\\n  model_name: invalid\\n")
+                writeText("""Global:\n  model_name: invalid\n""")
             }
             assertThrows(IllegalArgumentException::class.java) {
                 ModelConfig.parse(missingPostProcess)
             }
 
             val missingDictionary = File(root, "missing-dict.yml").apply {
-                writeText("PostProcess:\\n  name: CTCLabelDecode\\n")
+                writeText("""PostProcess:\n  name: CTCLabelDecode\n""")
             }
             assertThrows(IllegalArgumentException::class.java) {
                 ModelConfig.parse(missingDictionary)
