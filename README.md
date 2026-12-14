@@ -10,7 +10,7 @@ The library is designed to run locally on the device. A network connection or pa
 
 **Experimental Tesseract and PaddleOCR adapters; not production-ready.** The current feature branch contains Tesseract4Android 4.9.0 and PP-OCRv6 Small through ONNX Runtime. CI pins model revisions and checks their hashes. Tests now include synthetic Japanese/English inputs, Tesseract vertical Japanese, and the same real FGO JP screenshot for both OCR engines.
 
-The real FGO screenshot is an accuracy gate, not proof of general game-text accuracy. The latest completed emulator run found Tesseract at 0/7 FGO navigation labels and a vertical Japanese fixture mismatch. It also exposed an OpenCV Mat.get byte-count check that stopped PaddleOCR before inference; that preprocessing defect has now been corrected and the next CI run must verify it. No physical ARM64 benchmark has yet established latency, peak memory, battery impact, or production readiness.
+The real FGO screenshot is a narrow regression fixture, not proof of general game-text accuracy. In the latest completed Android CI run for PR #6 (head `10f1d463`), PP-OCRv6 Small recognized 5/7 target navigation labels and passed its instrumentation test; Tesseract recognized 0/7 labels and remains diagnostic for this FGO UI. The Tesseract vertical Japanese smoke test passed in that run. These results establish an initial comparison on one screenshot only. No physical ARM64 benchmark has yet established latency, peak memory, battery impact, or production readiness.
 
 ## Goals
 
@@ -43,8 +43,8 @@ The real FGO screenshot is an accuracy gate, not proof of general game-text accu
 - Tesseract has horizontal and vertical segmentation profiles. Paddle is intended for horizontal UI/dialogue; explicit vertical writing is rejected until a dedicated orientation pipeline is validated.
 - Both engines return text regions, original-image bounds, and confidence where available.
 - Typed errors, cancellation checkpoints, affine coordinate transforms, scoped CPU-readable Bitmap access, model SHA-256 validation, and per-engine resource cleanup are implemented provisionally.
-- CI stages pinned models and the same real FGO JP screenshot for both engines. The Tesseract test scores each segmentation mode independently; Paddle must recognize at least 3 of 7 annotated navigation labels.
-- GitHub Actions builds debug/release variants and runs emulator instrumentation tests. Recent fixes are awaiting a complete green CI run; physical-device validation is still required.
+- CI stages pinned models and the same real FGO JP screenshot for both engines. The latest completed PR #6 run reports 0/7 exact navigation labels for Tesseract and 5/7 for PP-OCRv6 Small; Paddle's current provisional gate is 5 of 7. Tesseract remains a diagnostic comparison for this FGO fixture.
+- GitHub Actions builds debug/release variants and runs emulator instrumentation tests. The latest PR head's required checks passed; physical-device validation and a broader labeled corpus are still required.
 
 See the preflight audit (docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
 
