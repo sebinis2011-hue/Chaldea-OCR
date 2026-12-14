@@ -86,9 +86,12 @@ class TesseractOcrEngineInstrumentedTest {
             )
             val recognized = result.regions.joinToString("") { it.text }
                 .filterNot(Char::isWhitespace)
+            val expected = "日本語の練習"
+            val errorRate = characterErrorRate(expected, recognized)
             assertTrue(
-                "Expected vertical Japanese recognition, got: $recognized",
-                recognized.contains("日本語") || recognized.contains("練習"),
+                "Vertical Japanese character error rate was ${"%.3f".format(errorRate)}; " +
+                    "expected <= 0.34, got: $recognized",
+                errorRate <= 0.34,
             )
             assertFalse("Expected at least one vertical Japanese text region", result.regions.isEmpty())
         } finally {
@@ -205,6 +208,25 @@ class TesseractOcrEngineInstrumentedTest {
         return tessdata
     }
 
+
+    private fun characterErrorRate(expected: String, actual: String): Double {
+        if (expected.isEmpty()) return if (actual.isEmpty()) 0.0 else 1.0
+        val previous = IntArray(actual.length + 1) { it }
+        val current = IntArray(actual.length + 1)
+        for (i in expected.indices) {
+            current[0] = i + 1
+            for (j in actual.indices) {
+                val substitution = if (expected[i] == actual[j]) 0 else 1
+                current[j + 1] = minOf(
+                    current[j] + 1,
+                    previous[j + 1] + 1,
+                    previous[j] + substitution,
+                )
+            }
+            for (j in previous.indices) previous[j] = current[j]
+        }
+        return previous[actual.length].toDouble() / expected.length
+    }
 
     private fun verticalTextBitmap(text: String): Bitmap {
         val bitmap = Bitmap.createBitmap(420, 900, Bitmap.Config.ARGB_8888)
