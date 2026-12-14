@@ -95,7 +95,7 @@ class MainActivity : Activity() {
                     status.text = "Modelos PP-OCRv6-small listos. Selecciona una captura."
                     chooseButton.isEnabled = true
                 }
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 runOnUiThread {
                     status.text = "No se pudieron preparar los modelos: " +
                         (t.message ?: t.javaClass.simpleName)
@@ -215,7 +215,7 @@ class MainActivity : Activity() {
                     output.text = report
                     chooseButton.isEnabled = true
                 }
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 runOnUiThread {
                     status.text = "Error OCR: " + (t.message ?: t.javaClass.simpleName)
                     chooseButton.isEnabled = true
