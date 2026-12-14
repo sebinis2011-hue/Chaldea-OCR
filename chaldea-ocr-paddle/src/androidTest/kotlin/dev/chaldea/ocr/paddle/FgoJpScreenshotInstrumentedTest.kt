@@ -7,7 +7,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chaldea.ocr.OcrInput
 import dev.chaldea.ocr.OcrOptions
+import dev.chaldea.ocr.OcrException
+import dev.chaldea.ocr.OcrErrorCode
+import dev.chaldea.ocr.OcrWritingDirection
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +74,17 @@ class FgoJpScreenshotInstrumentedTest {
                     "See ChaldeaOCR-FGO log for raw output and latency.",
                 matches.size >= 3,
             )
+
+            val verticalError = assertThrows(OcrException::class.java) {
+                activeEngine.recognize(
+                    OcrInput(bitmap),
+                    OcrOptions(
+                        languageTags = listOf("ja"),
+                        writingDirection = OcrWritingDirection.VERTICAL,
+                    ),
+                )
+            }
+            assertEquals(OcrErrorCode.INVALID_INPUT, verticalError.code)
         } finally {
             engine?.close()
             bitmap.recycle()
