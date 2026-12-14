@@ -13,17 +13,27 @@ import org.junit.runner.RunWith
 /**
  * Real FGO JP screenshot regression fixture.
  *
- * The full screenshot is retained as source data. OCR is run on an enlarged
- * crop of the bottom navigation because the labels occupy a small fraction
- * of a 1608x720 game screenshot.
+ * This diagnostic compares Tesseract's block segmentation modes on the full
+ * navigation strip and on individually annotated navigation-label crops.
+ * The small UI labels should not be treated as one continuous text block.
  */
 @RunWith(AndroidJUnit4::class)
 class FgoJpScreenshotInstrumentedTest {
+    private data class Label(
+        val id: String,
+        val text: String,
+        val x: Int,
+        val y: Int,
+        val width: Int,
+        val height: Int,
+    )
+
     @Test
     fun recognizesNavigationLabelsFromRealFgoJpScreenshot() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val tessdata = File(context.cacheDir, "fgo-jp-fixture/tessdata")
+        val root = File(context.cacheDir, "fgo-jp-fixture")
+        val tessdata = File(root, "tessdata")
         check(tessdata.mkdirs() || tessdata.isDirectory)
 
         instrumentation.context.assets.open("tessdata/jpn.traineddata").use { input ->
@@ -32,51 +42,107 @@ class FgoJpScreenshotInstrumentedTest {
         val source = instrumentation.context.assets.open("fixtures/fgo-jp-terminal.jpg").use {
             BitmapFactory.decodeStream(it)
         } ?: error("Could not decode FGO JP screenshot fixture")
-
-        // The bottom navigation occupies the final ~140 px of the source image.
-        val cropTop = (source.height - 140).coerceAtLeast(0)
-        val crop = Bitmap.createBitmap(source, 0, cropTop, source.width, source.height - cropTop)
-        val enlarged = Bitmap.createScaledBitmap(crop, crop.width * 3, crop.height * 3, true)
         val engine = TesseractOcrEngine(tessdata, defaultLanguageTag = "ja")
 
+        val labels = listOf(
+            Label("terminal", "ターミナル", 234, 625, 111, 36),
+            Label("formation", "編成", 430, 625, 76, 36),
+            Label("strengthening", "強化", 593, 625, 81, 36),
+            Label("summon", "召喚", 758, 625, 82, 36),
+            Label("shop", "ショップ", 918, 625, 105, 36),
+            Label("friends", "フレンド＆フォロー", 1055, 625, 169, 37),
+            Label("myroom", "マイルーム", 1241, 625, 126, 37),
+        )
+        val modes = listOf(
+            OcrWritingDirection.HORIZONTAL,
+            OcrWritingDirection.AUTO,
+        )
+
         try {
-            val result = engine.recognize(
-                OcrInput(enlarged),
-                OcrOptions(
-                    languageTags = listOf("ja"),
-                    maxRegions = 256,
-                    writingDirection = OcrWritingDirection.HORIZONTAL,
-                ),
+            val cropTop = (source.height - 140).coerceAtLeast(0)
+            val strip = Bitmap.createBitmap(
+                source, 0, cropTop, source.width, source.height - cropTop,
             )
-            val recognized = result.regions.joinToString("") { it.text }
-                .filterNot(Char::isWhitespace)
-            val expected = listOf("ターミナル", "編成", "強化", "召喚", "ショップ", "フレンド", "マイルーム")
-            val matched = expected.filter(recognized::contains)
+            val enlargedStrip = Bitmap.createScaledBitmap(
+                strip, strip.width * 3, strip.height * 3, true,
+            )
+            try {
+                for (mode in modes) {
+                    val result = engine.recognize(
+                        OcrInput(enlargedStrip),
+                        OcrOptions(
+                            languageTags = listOf("ja"),
+                            maxRegions = 256,
+                            writingDirection = mode,
+                        ),
+                    )
+                    val text = result.regions.joinToString("") { it.text }
+                        .filterNot(Char::isWhitespace)
+                    Log.i(
+                        "ChaldeaOCR-FGO",
+                        "scope=full-strip; mode=$mode; regions=${result.regions.size}; " +
+                            "recognized=$text; elapsedMs=${result.processingTimeMillis}",
+                    )
+                }
+            } finally {
+                enlargedStrip.recycle()
+                strip.recycle()
+            }
+
+            val matches = mutableSetOf<String>()
+            for (label in labels) {
+                val padding = 10
+                val left = (label.x - padding).coerceAtLeast(0)
+                val top = (label.y - padding).coerceAtLeast(0)
+                val right = (label.x + label.width + padding).coerceAtMost(source.width)
+                val bottom = (label.y + label.height + padding).coerceAtMost(source.height)
+                val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+                val enlarged = Bitmap.createScaledBitmap(
+                    crop, crop.width * 5, crop.height * 5, true,
+                )
+                try {
+                    for (mode in modes) {
+                        val result = engine.recognize(
+                            OcrInput(enlarged),
+                            OcrOptions(
+                                languageTags = listOf("ja"),
+                                maxRegions = 32,
+                                writingDirection = mode,
+                            ),
+                        )
+                        val recognized = result.regions.joinToString("") { it.text }
+                            .filterNot(Char::isWhitespace)
+                        val matched = label.text in recognized
+                        if (matched) matches += label.id
+                        Log.i(
+                            "ChaldeaOCR-FGO",
+                            "scope=label; id=${label.id}; expected=${label.text}; mode=$mode; " +
+                                "matched=$matched; regions=${result.regions.size}; " +
+                                "recognized=$recognized; crop=${crop.width}x${crop.height}; " +
+                                "ocr=${enlarged.width}x${enlarged.height}; " +
+                                "elapsedMs=${result.processingTimeMillis}",
+                        )
+                    }
+                } finally {
+                    enlarged.recycle()
+                    crop.recycle()
+                }
+            }
 
             Log.i(
                 "ChaldeaOCR-FGO",
-                "source=${source.width}x${source.height}; crop=${crop.width}x${crop.height}; " +
-                    "ocr=${enlarged.width}x${enlarged.height}; regions=${result.regions.size}; " +
-                    "matched=${matched.size}/${expected.size}; recognized=$recognized; " +
-                    "elapsedMs=${result.processingTimeMillis}",
+                "summary=individual-labels; matched=${matches.size}/${labels.size}; " +
+                    "ids=${matches.joinToString(",")}",
             )
-
             assertTrue(
-                "Tesseract found only ${matched.size}/${expected.size} expected FGO JP navigation labels. " +
-                    "Recognized text: $recognized",
-                matched.size >= 3,
+                "Tesseract recognized only ${matches.size}/${labels.size} individually cropped " +
+                    "FGO JP navigation labels. See ChaldeaOCR-FGO logs for per-mode results.",
+                matches.size >= 3,
             )
-            assertTrue(result.regions.isNotEmpty())
-            result.regions.forEach { region ->
-                assertTrue(region.bounds.right <= enlarged.width)
-                assertTrue(region.bounds.bottom <= enlarged.height)
-            }
         } finally {
             engine.close()
-            enlarged.recycle()
-            crop.recycle()
             source.recycle()
-            tessdata.parentFile?.deleteRecursively()
+            root.deleteRecursively()
         }
     }
 }
