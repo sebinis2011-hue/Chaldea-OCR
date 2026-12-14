@@ -59,7 +59,7 @@ class PaddleOcrEngine(
             val started = System.nanoTime()
             val run = input.acquireCpuBitmap().use { lease ->
                 cancellationSignal?.throwIfCanceled()
-                engine.run(lease.bitmap, options.maxRegions)
+                engine.run(lease.bitmap, options.maxRegions, options.writingDirection)
             }
             cancellationSignal?.throwIfCanceled()
             val regions = run.results.asSequence().mapNotNull { item ->
