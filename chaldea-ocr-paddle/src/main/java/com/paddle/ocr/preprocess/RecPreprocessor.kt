@@ -73,9 +73,9 @@ object RecPreprocessor {
             while (resizedIterator.hasNext()) {
                 val resized = resizedIterator.next()
                 resizedIterator.remove()
-                val normalized = Mat()
+                val normalized = Mat(resized.rows(), resized.cols(), CvType.CV_32FC3)
                 try {
-                    resized.convertTo(normalized, CvType.CV_32FC3)
+                    resized.convertTo(normalized, CvType.CV_32F)
                     Core.divide(normalized, Scalar(127.5, 127.5, 127.5), normalized)
                     Core.subtract(normalized, Scalar(1.0, 1.0, 1.0), normalized)
                     floatMats.add(normalized)
