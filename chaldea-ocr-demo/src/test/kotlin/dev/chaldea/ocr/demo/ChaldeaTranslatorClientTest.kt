@@ -44,11 +44,20 @@ class ChaldeaTranslatorClientTest {
                 val received = executor.submit(Callable {
                     server.accept().use { socket ->
                         socket.soTimeout = 5000
-                        val input = socket.getInputStream().bufferedReader(StandardCharsets.UTF_8)
+                        val input = socket.getInputStream().buffered()
+                        fun readHeaderLine(): String {
+                            val bytes = java.io.ByteArrayOutputStream()
+                            while (true) {
+                                val value = input.read()
+                                if (value < 0 || value == 10) break
+                                if (value != 13) bytes.write(value)
+                            }
+                            return bytes.toString("US-ASCII")
+                        }
                         var contentLength = 0
                         var apiKey: String? = null
                         while (true) {
-                            val line = input.readLine() ?: break
+                            val line = readHeaderLine()
                             if (line.isEmpty()) break
                             if (line.startsWith("Content-Length:", ignoreCase = true)) {
                                 contentLength = line.substringAfter(':').trim().toInt()
@@ -57,7 +66,7 @@ class ChaldeaTranslatorClientTest {
                                 apiKey = line.substringAfter(':').trim()
                             }
                         }
-                        val body = CharArray(contentLength)
+                        val body = ByteArray(contentLength)
                         var offset = 0
                         while (offset < contentLength) {
                             val count = input.read(body, offset, contentLength - offset)
@@ -87,7 +96,7 @@ class ChaldeaTranslatorClientTest {
                             .toByteArray(StandardCharsets.US_ASCII))
                         output.write(bytes)
                         output.flush()
-                        Triple(String(body), apiKey, response)
+                        Triple(String(body, StandardCharsets.UTF_8), apiKey, response)
                     }
                 })
 
