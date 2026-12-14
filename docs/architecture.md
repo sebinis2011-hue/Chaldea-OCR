@@ -80,7 +80,7 @@ Each adapter must:
 
 ## Japanese and English game text
 
-The initial game profiles are Japanese (`ja`) for FGO JP and English (`en`) for FGO NA. Language hints are BCP-47 tags, while each engine adapter maps them to its own model identifiers. Tesseract maps `ja` to `jpn` (with the pinned `jpn_vert` model available as the vertical secondary model) and `en` to `eng`. Keep engine-specific identifiers out of the public API.
+The initial game profiles are Japanese (`ja`) for FGO JP and English (`en`) for FGO NA. Language hints are BCP-47 tags, while each engine adapter maps them to its own model identifiers. Tesseract maps horizontal `ja` to `jpn`, explicit vertical `ja` to the separate pinned `jpn_vert` model, and `en` to `eng`. Keep engine-specific identifiers out of the public API.
 
 Japanese game text needs separate evaluation for horizontal and vertical writing. Recognition and reading order are different problems: a recognizer can identify characters while returning dialogue columns in the wrong order. The Paddle adapter is currently horizontal-first and rejects an explicit vertical-writing request because it has no dedicated Japanese vertical orientation pipeline. Tesseract's vertical mode is covered by a new instrumented test using `jpn_vert`, but remains unvalidated until CI passes. Future result metadata may need region grouping and reading-order hints; add those only after a representative test corpus defines the behavior.
 
