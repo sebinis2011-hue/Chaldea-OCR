@@ -32,7 +32,7 @@ Official model source: https://github.com/tesseract-ocr/tessdata_fast
 - `jpn.traineddata`: Japanese baseline for FGO JP.
 - `jpn_vert.traineddata`: the separate vertical-writing model selected explicitly when the caller requests `OcrWritingDirection.VERTICAL`; horizontal Japanese continues to use `jpn`.
 
-The official tessdata_fast repository is Apache-2.0. The upstream project notes that `jpn` can load `jpn_vert` as a secondary model. Validate this behavior against the exact pinned model commit before deciding whether the separate vertical file must be installed.
+The official tessdata_fast repository is Apache-2.0. The adapter does not rely on implicit secondary-model loading: an explicit vertical request initializes `jpn_vert` directly. Keep both model files in the app-private tessdata directory when vertical Japanese is required.
 
 Models are deliberately not bundled and are not downloaded by the adapter. The host app must place the selected files in an app-private directory named `tessdata`. The adapter checks for a non-empty model file and reports `MISSING_LANGUAGE_DATA` when absent.
 
