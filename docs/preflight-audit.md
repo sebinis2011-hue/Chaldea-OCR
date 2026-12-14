@@ -1,20 +1,22 @@
 # Preflight audit — current repository
 
 Date: 2026-12-14  
-Scope: current feature branch before selecting or integrating an OCR engine.
+Scope: current feature branch after the dual-engine Japanese OCR implementation and code-level reliability audit.
 
 This is a preventive engineering audit, not a claim that the library is production-ready. Findings are separated into confirmed repository gaps, mitigated issues, and risks that require an engine or device experiment.
 
 ## Executive status
 
-- The Android library project builds on GitHub Actions; the last completed run before the current expanded CI changes passed.
-- The repository now contains experimental Tesseract4Android and PaddleOCR/ONNX Runtime adapters behind the shared API. Neither engine is approved for production use.
-- The current feature branch adds BCP-47 language hints for Japanese and English, writing-direction hints, typed errors, cooperative cancellation, affine coordinate transforms, and scoped CPU Bitmap access.
-- Android instrumentation tests cover input lifecycle, cancellation mapping, synthetic Japanese/English Tesseract recognition, model switching, PaddleOCR execution, and a real FGO JP screenshot. Synthetic tests have passed in prior runs; the real screenshot test failed on the first whole-strip strategy and is being reworked to test annotated per-label crops.
-- Tesseract Japanese/English model assets and PP-OCRv6-small ONNX assets are staged by CI for instrumentation; the demo app is built. Model storage, runtime performance, and accuracy still need device-level validation.
-- CI now runs the Gradle `check` lifecycle and debug/release assembly; the latest workflow revision is still being validated.
-- Feature-branch CI runs instrumentation on an API 35 emulator. The latest shell-script fix has triggered new push and PR runs; both are in progress. Physical-device validation remains outstanding.
-- No accuracy, latency, memory, battery, APK-size, or ABI claims are established.
+- The repository contains two experimental adapters behind the shared API: Tesseract4Android 4.9.0 and PP-OCRv6 Small through ONNX Runtime 1.21.1/OpenCV 5.1.0.
+- Both engines now run against the same real FGO JP screenshot fixture. Tesseract checks seven annotated navigation labels separately for each segmentation mode; PaddleOCR has the same minimum 3-of-7 label gate.
+- The earlier Tesseract whole-strip benchmark failed (one unrelated glyph). The revised per-label Tesseract test and new Paddle real-screenshot test have been added but are not yet validated by a completed CI run.
+- Recent reliability fixes address a BGR/RGB mismatch in the recognition preprocessor, ONNX SessionOptions lifetime, late maxRegions enforcement, CTC/detector tensor shape validation, OpenCV Mat cleanup, and cancellation checkpoints between Paddle pipeline stages.
+- PP-OCRv6 Small is retained as the Japanese-capable mobile candidate. PP-OCRv6 Tiny is not selected because the official model documentation excludes Japanese from its 49-language tiny model.
+- Tesseract CI now pins eng, jpn, and jpn_vert. A vertical Japanese instrumented test has been added; its result is pending.
+- PaddleOCR explicitly rejects a vertical-writing request rather than pretending its horizontal recognizer has a validated Japanese vertical-text pipeline. Its AUTO mode uses a crop-aspect heuristic and is not a vertical-writing classifier.
+- Paddle model files are pinned by default SHA-256 values in PaddleModelFiles; alternate revisions require an explicit hash map. The demo now reuses the loaded engine, bounds image decode dimensions, and serializes native cleanup after active worker tasks.
+- The most recent observed CI run for this repair sequence was cancelled by subsequent branch updates before Gradle checks. The current PR head has no completed workflow result. No build, emulator accuracy, physical-device, latency, memory, battery, APK-size, or ABI claim is established by these code edits alone.
+- PR #6 remains open and unmerged. Do not merge it until the current head passes a fresh full CI run and the device-level gates below are addressed.
 
 ## Confirmed findings and mitigations
 
@@ -100,3 +102,43 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 ## Current code changes from this audit
 
 The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. AAR metadata now declares consumer `minCompileSdk = 23`. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and cooperative cancellation. The feature-branch CI run for the final PR head must pass before these additions are considered validated. The checked-in Wrapper distribution URL was corrected in commit `c915d943`.
+
+
+## Current code-level audit findings — 2026-12-14
+
+The following issues were identified in the current feature branch and patched. Each item still requires the fresh CI run and, where noted, device validation.
+
+| Priority | Confirmed issue | Correction added | Remaining proof |
+|---|---|---|---|
+| P1 | Recognition preprocessing converted BGR crops to RGB even though the pinned PP-OCRv6 Small recognition YAML declares BGR input. | Removed the channel swap; added an instrumented tensor-channel assertion. | CI instrumentation and same-image FGO comparison. |
+| P1 | ONNX SessionOptions were closed immediately after creating sessions, rather than after those sessions were closed. | Retain options for the lifetime of both sessions; close sessions first and options last, including failed initialization cleanup. | Android instrumentation and repeated open/close stress test. |
+| P1 | Paddle applied maxRegions after recognition, so it could process many crops that were later discarded. | Limit sorted boxes before crop creation and ONNX recognition. | Benchmark high-region screenshots and compare p95 latency/RAM. |
+| P1 | Recognition result count was assumed to equal crop count; a mismatch could produce an out-of-range access and misassociate text with boxes. | Validate batch cardinality and fail with a typed recognition error. | Add a fake-session test if the pipeline is later made injectable. |
+| P1 | CTC output shape/class count and detector probability-map shape were trusted without validation. | Validate ranks, dimensions, dictionary class count, and tensor lengths before decoding or allocating OpenCV maps. | Unit tests and real model inference in CI. |
+| P1 | Tesseract's earlier test combined label matches across segmentation modes, allowing two weak modes to collectively pass. | Score each mode independently; the best single mode must meet the 3-of-7 gate. | Fresh emulator run and larger screenshot corpus. |
+| P1 | Paddle had only a synthetic Japanese smoke test, not a real FGO comparison. | Added a PP-OCRv6 Small test using the exact same FGO JP screenshot and seven target labels. | CI result and physical ARM64 run. |
+| P1 | OpenCV Mat instances in preprocessing, perspective crop, and DB score calculation could survive exceptional paths. | Added finally cleanup and resource ownership transfer in those paths; added preprocessing tests. | Repeated recognition stress test with native-heap monitoring. |
+| P2 | Model integrity checks were optional by default, so a model directory could contain a different or damaged revision. | Pin the three official PP-OCRv6 Small model hashes as the default PaddleModelFiles contract. | Verify demo download and host-app import paths on device. |
+| P2 | Paddle echoed a caller's language hint as if it had detected the language of each text region. | Return languageTag=null for the unified multilingual recognizer unless language is actually determined. | Consumer integration test. |
+| P2 | Paddle's explicit vertical writing hint had no validated Japanese vertical-recognition pipeline. | Reject explicit VERTICAL requests with a typed input error; route that use case to Tesseract jpn_vert. | Tesseract vertical fixture must pass CI; broaden to real vertical game screens. |
+| P2 | Paddle cancellation was checked only around the whole pipeline. | Add checks before/after detector and recognizer stages and between crop batches. In-flight ONNX inference remains non-interruptible. | Deterministic cancellation test and responsiveness benchmark. |
+| P2 | The demo rebuilt ONNX sessions for every image and decoded arbitrary images without a dimension cap. | Reuse one engine on its worker thread, queue close after active tasks, and downsample only images exceeding 4096 px on the longest side. | Lifecycle rotation/background tests and memory benchmark. |
+| P2 | Documentation did not reflect both engines or the new real-image tests; some Tesseract hashes were stale. | Updated project, architecture, engine, and preflight documentation; corrected Tesseract pins and added jpn_vert. | Review docs after CI results. |
+
+### Research-backed model and preprocessing decisions
+
+- Official PP-OCRv6 documentation states that the Small/Medium models cover Japanese among 50 languages; Tiny supports 49 languages and excludes Japanese. Keep Small as the candidate for Japanese UI, not Tiny.
+- The pinned recognition model YAML declares img_mode: BGR and dynamic input widths beginning at 160. The adapter now preserves BGR and pads narrow crops to a supported width instead of swapping channels or stretching glyphs.
+- The model's multilingual dictionary is broad, but a dictionary containing Japanese characters does not guarantee correct reading of every game font, small kana, punctuation, or FGO proper noun. Keep OCR transcription separate from Japanese morphology, glossary lookup, and Spanish translation.
+- The official PP-OCRv6 model reports aggregate and category metrics, not a guarantee for FGO screenshots. Only the shared real-screenshot test and a broader labeled corpus can establish application-specific accuracy.
+- For vertical Japanese, Tesseract provides a separate jpn_vert model. The Paddle adapter does not include a dedicated vertical orientation classifier and therefore rejects explicit vertical mode.
+
+### Required next validation sequence
+
+1. Run a fresh full Android CI on the current PR head after all commits have landed.
+2. Fix compile, unit-test, instrumentation, checksum, or packaging failures without weakening accuracy thresholds.
+3. Inspect both engines' logs on the exact same screenshot: per-label exact match, region count, raw text, latency, and model load time.
+4. Add multiple FGO screenshots from dialogue, menu, battle, and event screens; calculate character error rate (CER), exact label accuracy, and region recall/precision.
+5. Run on the target ARM64 phone and record cold/warm latency, peak Java heap, native heap, and battery/thermal behavior.
+6. Only after the above, decide whether PP-OCRv6 Small should become the default engine or whether Tesseract remains the fallback.
+
