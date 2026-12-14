@@ -1,6 +1,6 @@
 # Preflight audit — current repository
 
-Date: 2026-12-09  
+Date: 2026-12-14  
 Scope: current feature branch before selecting or integrating an OCR engine.
 
 This is a preventive engineering audit, not a claim that the library is production-ready. Findings are separated into confirmed repository gaps, mitigated issues, and risks that require an engine or device experiment.
@@ -8,19 +8,19 @@ This is a preventive engineering audit, not a claim that the library is producti
 ## Executive status
 
 - The Android library project builds on GitHub Actions; the last completed run before the current expanded CI changes passed.
-- The current code is an API skeleton and validated data-model prototype; it does not perform OCR.
+- The repository now contains experimental Tesseract4Android and PaddleOCR/ONNX Runtime adapters behind the shared API. Neither engine is approved for production use.
 - The current feature branch adds BCP-47 language hints for Japanese and English, writing-direction hints, typed errors, cooperative cancellation, affine coordinate transforms, and scoped CPU Bitmap access.
-- Initial Android instrumentation tests cover Bitmap recycling, dimension changes, hardware Bitmap conversion, and cancellation mapping; their CI result is pending.
-- No OCR engine, Japanese or English model, native runtime, or sample consumer app is integrated.
+- Android instrumentation tests cover input lifecycle, cancellation mapping, synthetic Japanese/English Tesseract recognition, model switching, PaddleOCR execution, and a real FGO JP screenshot. Synthetic tests have passed in prior runs; the real screenshot test failed on the first whole-strip strategy and is being reworked to test annotated per-label crops.
+- Tesseract Japanese/English model assets and PP-OCRv6-small ONNX assets are staged by CI for instrumentation; the demo app is built. Model storage, runtime performance, and accuracy still need device-level validation.
 - CI now runs the Gradle `check` lifecycle and debug/release assembly; the latest workflow revision is still being validated.
-- The feature-branch CI workflow is configured to run Android instrumentation tests on an API 35 emulator; the result is pending. Physical-device validation remains outstanding.
+- Feature-branch CI runs instrumentation on an API 35 emulator. The latest shell-script fix has triggered new push and PR runs; both are in progress. Physical-device validation remains outstanding.
 - No accuracy, latency, memory, battery, APK-size, or ABI claims are established.
 
 ## Confirmed findings and mitigations
 
 | Priority | Area | Finding | Status / required action |
 |---|---|---|---|
-| P1 | OCR functionality | No OCR engine or language data is integrated. | Open. Tesseract4Android is the leading proof-of-concept candidate; benchmark Japanese and English screenshots before selection. |
+| P1 | OCR accuracy | Experimental Tesseract and PaddleOCR adapters are integrated, but real FGO JP UI accuracy is not established. The first full-strip Tesseract test recognized only one unrelated glyph. | Open. Compare segmentation modes on individual annotated labels and broaden the screenshot corpus; do not use synthetic-text success as a proxy for game UI accuracy. |
 | P1 | API lifecycle | Recognition remains blocking; cooperative cancellation is now represented by Android CancellationSignal and typed CANCELLED errors. | Partially implemented. Validate cancellation behavior in each adapter before continuous-frame processing. |
 | P1 | Bitmap ownership | Caller-owned Bitmap may be recycled or reconfigured during recognition. | Partially mitigated. `OcrInput.requireUsable()` detects recycling and dimension changes. It cannot lock the bitmap or detect pixel mutation; caller must keep it unchanged and alive for the whole call. |
 | P1 | Hardware Bitmap | `Bitmap.Config.HARDWARE` pixels cannot be read using `getPixel()`/`getPixels()`; it is GPU-memory-only and immutable. | Open adapter requirement. A CPU OCR adapter must explicitly copy/convert it to a software bitmap or reject it with a typed error. Include this in engine tests and memory benchmarks. |
@@ -39,11 +39,11 @@ This is a preventive engineering audit, not a claim that the library is producti
 
 ## Engine candidate assessment
 
-Tesseract4Android (adaptech-cz) is the leading proof-of-concept candidate, not a final engine decision. Its current 4.9.0 release is based on Tesseract 5.5.1, uses an Apache-2.0 wrapper license, supports Android API 21+, and offers single-threaded Standard and OpenMP variants. Its documentation states that TessBaseAPI is not thread-safe and language data must be placed in an app-readable `tessdata` directory. Start with the Standard variant on the low/mid-range device target and benchmark before considering OpenMP.
+Tesseract4Android (adaptech-cz) remains an experimental engine candidate, not a final engine decision. PaddleOCR/ONNX Runtime is also integrated as a separate experimental candidate. Its current 4.9.0 release is based on Tesseract 5.5.1, uses an Apache-2.0 wrapper license, supports Android API 21+, and offers single-threaded Standard and OpenMP variants. Its documentation states that TessBaseAPI is not thread-safe and language data must be placed in an app-readable `tessdata` directory. Start with the Standard variant on the low/mid-range device target and benchmark before considering OpenMP.
 
 The official Tesseract `tessdata_fast` repository provides `jpn`, `jpn_vert`, and `eng` models. The repository documentation says `jpn` loads `jpn_vert` as a secondary model in the normal setup, but explicit vertical-mode testing is still required. Keep the initial runtime profiles separate: JP uses Japanese models; NA uses English. Only load `jpn+eng` when mixed-script UI genuinely requires it, because multi-language recognition can cost more memory and time and may affect recognition.
 
-No engine or model is approved for integration until the same screenshot corpus compares accuracy, latency, memory, APK size, model storage, and ABI coverage.
+Neither engine nor model is approved for production until the same screenshot corpus compares accuracy, latency, memory, APK size, model storage, and ABI coverage.
 
 ## Engine-specific risks to test (not yet defects in current code)
 
