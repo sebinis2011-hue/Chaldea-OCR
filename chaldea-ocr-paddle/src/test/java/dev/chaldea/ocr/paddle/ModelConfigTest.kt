@@ -1,6 +1,7 @@
 package dev.chaldea.ocr.paddle
 
 import com.paddle.ocr.model.ModelConfig
+import com.paddle.ocr.model.OCRError
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
@@ -60,7 +61,7 @@ class ModelConfigTest {
   model_name: invalid
 """)
             }
-            assertThrows(IllegalArgumentException::class.java) {
+            assertThrows(OCRError.ConfigParseFailed::class.java) {
                 ModelConfig.parse(missingPostProcess)
             }
 
@@ -69,7 +70,7 @@ class ModelConfigTest {
   name: CTCLabelDecode
 """)
             }
-            assertThrows(IllegalArgumentException::class.java) {
+            assertThrows(OCRError.ConfigParseFailed::class.java) {
                 ModelConfig.parse(missingDictionary)
             }
         } finally {
