@@ -24,4 +24,5 @@ kotlin {
 
 dependencies {
     implementation(project(":chaldea-ocr-paddle"))
+    testImplementation("junit:junit:4.13.2")
 }
