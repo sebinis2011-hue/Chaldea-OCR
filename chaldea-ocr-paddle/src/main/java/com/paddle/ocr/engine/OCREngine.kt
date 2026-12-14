@@ -24,6 +24,7 @@ import com.paddle.ocr.model.OCRResult
 import com.paddle.ocr.postprocess.BoxSorter
 import com.paddle.ocr.postprocess.QuadTextCrop
 import com.paddle.ocr.util.BitmapUtils
+import dev.chaldea.ocr.OcrWritingDirection
 
 class OCREngine(
     modelDirectory: File,
@@ -48,31 +49,47 @@ class OCREngine(
         recognitionEngine = RecognitionEngine(ortManager, configured.characterList)
     }
 
-    fun run(bitmap: Bitmap, maxRegions: Int = Int.MAX_VALUE): OCREngineResult {
+    fun run(
+        bitmap: Bitmap,
+        maxRegions: Int = Int.MAX_VALUE,
+        writingDirection: OcrWritingDirection = OcrWritingDirection.AUTO,
+    ): OCREngineResult {
         require(maxRegions > 0) { "maxRegions must be greater than zero." }
         val srcMat = BitmapUtils.bitmapToBGRMat(bitmap)
-        return runWithOwnedMat(srcMat, maxRegions)
+        return runWithOwnedMat(srcMat, maxRegions, writingDirection)
     }
 
-    fun run(imageBytes: ByteArray, maxRegions: Int = Int.MAX_VALUE): OCREngineResult {
+    fun run(
+        imageBytes: ByteArray,
+        maxRegions: Int = Int.MAX_VALUE,
+        writingDirection: OcrWritingDirection = OcrWritingDirection.AUTO,
+    ): OCREngineResult {
         require(maxRegions > 0) { "maxRegions must be greater than zero." }
         val srcMat = BitmapUtils.imdecodeBGR(imageBytes)
         if (srcMat.empty()) {
             srcMat.release()
             throw OCRError.InvalidImage()
         }
-        return runWithOwnedMat(srcMat, maxRegions)
+        return runWithOwnedMat(srcMat, maxRegions, writingDirection)
     }
 
-    private fun runWithOwnedMat(srcMat: org.opencv.core.Mat, maxRegions: Int): OCREngineResult {
+    private fun runWithOwnedMat(
+        srcMat: org.opencv.core.Mat,
+        maxRegions: Int,
+        writingDirection: OcrWritingDirection,
+    ): OCREngineResult {
         return try {
-            run(srcMat, maxRegions)
+            run(srcMat, maxRegions, writingDirection)
         } finally {
             srcMat.release()
         }
     }
 
-    private fun run(srcMat: org.opencv.core.Mat, maxRegions: Int): OCREngineResult {
+    private fun run(
+        srcMat: org.opencv.core.Mat,
+        maxRegions: Int,
+        writingDirection: OcrWritingDirection,
+    ): OCREngineResult {
         val totalStart = System.currentTimeMillis()
         val detResult = detectionEngine.detect(srcMat)
         val boxes = detResult.boxes
@@ -113,7 +130,7 @@ class OCREngine(
             val batchBoxIndices = mutableListOf<Int>()
             var next = i
             while (next < sortedBoxes.size && batchCrops.size < batchSize) {
-                val crop = QuadTextCrop.crop(srcMat, sortedBoxes[next])
+                val crop = QuadTextCrop.crop(srcMat, sortedBoxes[next], writingDirection)
                 if (crop.rows() > 0 && crop.cols() > 0) {
                     batchCrops.add(crop)
                     batchBoxIndices.add(next)
