@@ -31,9 +31,9 @@ Supply an app-private model directory containing:
 - `rec/inference.onnx`
 - `rec/inference.yml`
 
-The adapter accepts optional expected SHA-256 values through `PaddleModelFiles`.
+The adapter validates the pinned SHA-256 values by default through `PaddleModelFiles`. An explicit hash map is required to evaluate a different model revision; passing an empty map deliberately disables integrity checks.
 
-Run recognition off the main thread. Calls on one engine instance are serialized. Cancellation cannot interrupt an ONNX inference already in progress; it is checked before and after the upstream inference pipeline.
+Run recognition off the main thread. Calls on one engine instance are serialized. Cancellation cannot interrupt an ONNX inference already in progress; it is checked between preprocessing, ONNX inference, postprocessing, and crop batches.
 
 ## Validation
 
