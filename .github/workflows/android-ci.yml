@@ -146,8 +146,10 @@ jobs:
           mkdir -p chaldea-ocr/src/androidTest/assets/tessdata
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/jpn_vert.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/jpn_vert.traineddata
           echo "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2  chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata" | sha256sum --check
           echo "1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d  chaldea-ocr/src/androidTest/assets/tessdata/jpn.traineddata" | sha256sum --check
+          echo "d20c204de2ff03b42cf15c2658eaadfb40d636fec56a455a8cf5c255942b97e1  chaldea-ocr/src/androidTest/assets/tessdata/jpn_vert.traineddata" | sha256sum --check
 
       - name: Stage real FGO JP screenshot fixture for instrumentation
         run: |
