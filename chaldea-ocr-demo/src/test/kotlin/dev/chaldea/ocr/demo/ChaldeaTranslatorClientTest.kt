@@ -92,7 +92,7 @@ class ChaldeaTranslatorClientTest {
                             .toString()
                         val bytes = response.toByteArray(StandardCharsets.UTF_8)
                         val output = socket.getOutputStream()
-                        output.write(("HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: ${bytes.size}\\r\\nConnection: close\\r\\n\\r\\n")
+                        output.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
                             .toByteArray(StandardCharsets.US_ASCII))
                         output.write(bytes)
                         output.flush()
