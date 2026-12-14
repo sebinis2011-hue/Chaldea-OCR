@@ -41,9 +41,13 @@ class OCREngine(
             ortManager.loadModels(File(modelDirectory, "det/inference.onnx"), File(modelDirectory, "rec/inference.onnx"))
             val recModelConfig = ModelConfig.parse(File(modelDirectory, "rec/inference.yml"))
             recModelConfig
-        } catch (t: Throwable) {
-            ortManager.release()
-            throw t
+        } catch (error: Throwable) {
+            try {
+                ortManager.release()
+            } catch (cleanup: Throwable) {
+                error.addSuppressed(cleanup)
+            }
+            throw error
         }
         detectionEngine = DetectionEngine(ortManager, config)
         recognitionEngine = RecognitionEngine(ortManager, configured.characterList)
