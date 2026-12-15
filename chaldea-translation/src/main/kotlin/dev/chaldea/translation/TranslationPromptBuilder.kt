@@ -1,6 +1,7 @@
 package dev.chaldea.translation
 
 import org.json.JSONObject
+import android.content.res.AssetManager
 
 enum class TranslationContentType(val wireValue: String) {
     DIALOGUE("dialogue"), NARRATION("narration"), THOUGHT("thought"), ABILITY("ability")
@@ -20,6 +21,9 @@ class FateGlossary private constructor(
     val version: String,
 ) {
     companion object {
+        fun fromAssets(assets: AssetManager): FateGlossary =
+            assets.open("fate.json").bufferedReader(Charsets.UTF_8).use { fromJson(it.readText()) }
+
         fun fromJson(json: String): FateGlossary {
             val root = JSONObject(json)
             val metadata = root.optJSONObject("metadata") ?: JSONObject()
