@@ -17,7 +17,7 @@ class NativeLlamaEngine : LocalInferenceEngine {
     override val isModelLoaded: Boolean get() = loaded
 
     @Synchronized
-    override suspend fun loadModel(modelPath: String, contextSize: Int, threads: Int) {
+    override fun loadModel(modelPath: String, contextSize: Int, threads: Int) {
         require(modelPath.endsWith(".gguf", ignoreCase = true)) { "Selecciona un modelo GGUF." }
         require(contextSize in 512..4096) { "El contexto debe estar entre 512 y 4096." }
         check(nativeLoad(handle, modelPath, contextSize, threads)) {
@@ -27,14 +27,14 @@ class NativeLlamaEngine : LocalInferenceEngine {
     }
 
     @Synchronized
-    override suspend fun generate(prompt: String, maxTokens: Int, temperature: Float): String {
+    override fun generate(prompt: String, maxTokens: Int, temperature: Float): String {
         check(loaded) { "Primero debes cargar un modelo." }
         require(prompt.isNotBlank()) { "El prompt está vacío." }
         return nativeGenerate(handle, prompt, maxTokens, temperature).orEmpty()
     }
 
     @Synchronized
-    override suspend fun unloadModel() {
+    override fun unloadModel() {
         if (loaded) nativeUnload(handle)
         loaded = false
     }
