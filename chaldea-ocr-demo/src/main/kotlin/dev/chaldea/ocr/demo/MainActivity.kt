@@ -319,19 +319,19 @@ class MainActivity : Activity() {
                     val validation = TranslationValidator.validate(region.text, text, glossary)
                     buildString {
                         append(index + 1).append(". ").append(region.text)
-                        append("\\n→ ").append(text.ifBlank { "(sin resultado)" })
-                        append("\\nCaja: [").append(region.bounds.left).append(",").append(region.bounds.top)
+                        append("\n→ ").append(text.ifBlank { "(sin resultado)" })
+                        append("\nCaja: [").append(region.bounds.left).append(",").append(region.bounds.top)
                             .append(" - ").append(region.bounds.right).append(",").append(region.bounds.bottom).append("]")
-                        if (validation.errors.isNotEmpty()) append("\\n⚠ Errores: ").append(validation.errors.joinToString("; "))
-                        if (validation.warnings.isNotEmpty()) append("\\nAvisos: ").append(validation.warnings.joinToString("; "))
+                        if (validation.errors.isNotEmpty()) append("\n⚠ Errores: ").append(validation.errors.joinToString("; "))
+                        if (validation.warnings.isNotEmpty()) append("\nAvisos: ").append(validation.warnings.joinToString("; "))
                     }
                 }
                 val report = buildString {
                     append("ChaldeaTranslator · ejecución local llama.cpp")
-                    append("\\nModelo: ").append(modelPath.substringAfterLast('/'))
-                    append("\\nRegiones traducidas: ").append(translated.size)
+                    append("\nModelo: ").append(modelPath.substringAfterLast('/'))
+                    append("\nRegiones traducidas: ").append(translated.size)
                     if (result.regions.count { it.text.isNotBlank() } > MAX_TRANSLATION_REGIONS) append(" (límite de esta versión: ").append(MAX_TRANSLATION_REGIONS).append(")")
-                    append("\\n\\n").append(translated.joinToString("\\n\\n"))
+                    append("\n\n").append(translated.joinToString("\n\n"))
                 }
                 postUi {
                     status.text = "Traducción local terminada."
