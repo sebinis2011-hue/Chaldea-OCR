@@ -56,7 +56,10 @@ object GameTextLayout {
             return GameTextKind.UI
         }
 
-        if (locationTokens.any(text::contains)) return GameTextKind.LOCATION
+        if (locationTokens.any { token ->
+                if (token.length == 1) text == token else text.contains(token)
+            }
+        ) return GameTextKind.LOCATION
 
         val centerY = (region.bounds.top + region.bounds.bottom) / 2f
         val lowerScreen = centerY >= imageHeight * 0.56f
@@ -88,7 +91,8 @@ object GameTextLayout {
 
     private fun isTinyNoise(text: String): Boolean {
         val compact = text.replace(" ", "")
-        if (compact.length <= 1 && compact.all { it.isLetterOrDigit() }) return true
+        // Single letters and kana can be legitimate dialogue ("I", "あ").
+        // Numeric UI tokens are handled by uiPattern; only punctuation is noise here.
         return compact.matches(Regex("""^[.·・,，:：;；!！?？]+$"""))
     }
 }
