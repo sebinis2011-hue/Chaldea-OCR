@@ -4,71 +4,37 @@
 
 Chaldea OCR is an independent Android OCR library intended to recognize text in images and return structured results, including text regions and their coordinates. Its first target is Japanese and English text in games, with Spanish and additional languages considered as the project matures.
 
-The library is designed to run locally on the device. A network connection or paid hosted API must not be required for core recognition.
+The core API remains engine-agnostic. An optional `:chaldea-ocr-mlkit` module provides bundled Japanese Text Recognition v2, and a separate bridge can send recognized text (never screenshots) to a local ChaldeaTranslator instance.
 
 ## Project status
 
-**Early prototype: Android library module, public API skeleton, data models, unit tests, and CI are present. No OCR engine is integrated yet.** This repository currently builds, but it does not recognize text. API shape, engine choice, supported languages, performance, and licensing are still subject to validation.
+**Early prototype.** The repository contains the core OCR API, an optional bundled Japanese ML Kit adapter, and a ChaldeaTranslator HTTP bridge. CI builds both Android library modules. Real-world accuracy, performance, and continuous screen capture still require device testing.
 
-## Goals
+## Modules
 
-- Run OCR locally on Android.
-- Return recognized text with bounding boxes and confidence where available.
-- Support Japanese game dialogue as an initial use case.
-- Keep OCR engines replaceable behind a stable library interface.
-- Work on a broad range of Android devices, including modest hardware.
-- Provide a documented integration path for independent Android applications.
-- Maintain transparent dependency and model licensing.
+- `:chaldea-ocr` — engine-neutral input, options, result, and engine contracts.
+- `:chaldea-ocr-mlkit` — optional bundled Japanese OCR engine. The model is packaged with the app rather than downloaded on first use.
+- `ChaldeaTranslatorClient` — posts OCR text regions to the local translator API and preserves original image coordinates.
 
-## Non-goals for the first release
+## Data flow
 
-- Training a general-purpose OCR model from scratch.
-- Requiring cloud services, accounts, or paid API keys.
-- Promising perfect recognition for every game, font, or screen.
-- Reconstructing the original game background when drawing translated text.
-- Continuous video/frame recognition before cancellation, scheduling, and memory limits are validated.
+Android image -> local Japanese OCR -> structured text regions -> local ChaldeaTranslator -> Spanish translations paired with original coordinates.
 
-## Current implementation
+The screenshot itself is not uploaded to the translator service.
 
-- Android library module: `:chaldea-ocr`.
-- Minimum Android SDK: 23.
-- Compile SDK: 36.
-- Java target: 17.
-- Public model/API skeleton: `OcrInput`, `TextBounds`, `TextRegion`, `OcrOptions`, `OcrResult`, and `OcrEngine`.
-- Unit tests for model validation.
-- GitHub Actions build and unit-test workflow.
+## Build
 
-See [the preflight audit](docs/preflight-audit.md) for confirmed gaps, foreseeable failure modes, and acceptance gates.
+The Android CI workflow checks and builds the core and optional ML Kit modules with JDK 17, Android SDK 36, and Gradle 9.6.
 
-## Planned architecture
+## Documentation
 
-1. **Input** — Android image/frame input and image metadata.
-2. **Pre-processing** — optional crop, resize, rotation, and contrast operations.
-3. **Detection and recognition** — replaceable local OCR engine adapters.
-4. **Post-processing** — text normalization and optional region grouping.
-5. **Result API** — text, recognizer metadata, confidence when provided, and image-space bounding boxes.
-
-The first implementation will favor a small, testable API over a large feature set.
-
-## Repository layout
-
-- `docs/architecture.md` — architectural principles and data flow.
-- `docs/roadmap.md` — staged development plan.
-- `docs/preflight-audit.md` — current findings and preventive checks.
-- `CONTRIBUTING.md` — contribution and testing expectations.
-- `THIRD_PARTY_NOTICES.md` — dependency and model license inventory.
+- [Architecture](docs/architecture.md)
+- [Roadmap](docs/roadmap.md)
+- [Preflight audit](docs/preflight-audit.md)
+- [ChaldeaTranslator integration](docs/chaldeatranslator-bridge.md)
+- [Contributing](CONTRIBUTING.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Licensing
 
-The intended license for original project code is **GNU GPL v3.0**; the repository includes the complete `LICENSE` file. Third-party engines, libraries, and model files retain their own licenses and notices. The project license does not automatically change the license of separately distributed model weights.
-
-**Important library-distribution decision still open:** GPL-3.0 can impose copyleft obligations on applications that distribute a combined work linking the library. Before v1, decide whether GPL-3.0 is intentional for all downstream consumers or whether LGPL/permissive licensing better matches the goal of broad Android-library reuse. Do not change the license without an explicit maintainer decision.
-
-## Development principles
-
-- Offline-first.
-- Android-first.
-- Small, reviewable changes.
-- Tests before performance claims.
-- No unverified license or compatibility claims.
-- No mandatory paid infrastructure.
+Original project code is intended to use GNU GPL v3.0. Third-party engines, SDKs, and model files retain their own licenses and terms. In particular, the optional ML Kit dependency is not relicensed by this repository. Review third-party terms before distributing an application.
