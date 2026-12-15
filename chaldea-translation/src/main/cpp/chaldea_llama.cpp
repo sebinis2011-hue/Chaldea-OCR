@@ -365,6 +365,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
             }
         }
     }
+    if (streamCallback.method) reportPartialText(env, &streamCallback, output);
     const auto generationMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - generationStart).count();
     llama_sampler_free(sampler);
