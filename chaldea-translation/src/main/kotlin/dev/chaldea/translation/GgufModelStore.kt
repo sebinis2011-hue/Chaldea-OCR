@@ -1,10 +1,12 @@
 package dev.chaldea.translation
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.security.MessageDigest
 
 /**
@@ -17,6 +19,12 @@ class GgufModelStore(context: Context) {
     private val preferences = appContext.getSharedPreferences("chaldea_models", Context.MODE_PRIVATE)
 
     data class Model(val name: String, val path: String, val sizeBytes: Long, val sha256: String)
+
+    fun createOpenDocumentIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = "application/octet-stream"
+        putExtra(Intent.EXTRA_TITLE, "Seleccionar modelo GGUF")
+    }
 
     fun importFrom(uri: Uri): Model {
         val resolver = appContext.contentResolver
@@ -44,7 +52,13 @@ class GgufModelStore(context: Context) {
                     output.fd.sync()
                 }
             } ?: error("Android no pudo abrir el archivo seleccionado.")
-            require(copied > 0L) { "El archivo GGUF está vacío." }
+            require(copied >= 4L) { "El archivo GGUF está vacío o incompleto." }
+            val magic = ByteArray(4)
+            FileInputStream(temporary).use { input ->
+                check(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
+                    "El archivo seleccionado no tiene una cabecera GGUF válida."
+                }
+            }
             if (target.exists()) target.delete()
             check(temporary.renameTo(target)) { "No se pudo guardar el modelo en el almacenamiento privado." }
         } finally {
