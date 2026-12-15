@@ -37,6 +37,6 @@ target_include_directories(chaldea_llama PRIVATE
     ${llama_cpp_SOURCE_DIR}/include
     ${llama_cpp_SOURCE_DIR}/common
 )
-target_link_libraries(chaldea_llama PRIVATE llama llama-common android log)
+target_link_libraries(chaldea_llama PRIVATE llama-common llama android log)
 target_compile_options(chaldea_llama PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_options(chaldea_llama PRIVATE "-Wl,-z,max-page-size=16384")
