@@ -313,7 +313,9 @@ class MainActivity : Activity() {
                 val glossary = FateGlossary.fromAssets(assets)
                 val engine = localEngine ?: NativeLlamaEngine().also { localEngine = it }
                 val loadStartedAt = System.currentTimeMillis()
-                if (!engine.isModelLoaded) engine.loadModel(modelPath, contextSize = 2048, threads = 3)
+                if (!engine.isModelLoaded) engine.loadModel(modelPath, contextSize = 2048, threads = 3) { percent ->
+                    postUi { status.text = "Cargando GGUF local… $percent%" }
+                }
                 val loadMillis = System.currentTimeMillis() - loadStartedAt
                 val selected = result.regions.filter { it.text.isNotBlank() }.take(MAX_TRANSLATION_REGIONS)
                 require(selected.isNotEmpty()) { "El OCR no produjo texto para traducir." }
@@ -337,7 +339,12 @@ class MainActivity : Activity() {
                     output.text = "Motor local preparado.\nCarga del modelo: ${loadMillis} ms\nLíneas: ${selected.size}\nGenerando traducción…"
                 }
                 val generationStartedAt = System.currentTimeMillis()
-                val translated = engine.generate(prompt, maxTokens = tokenBudget, temperature = 0f).trim()
+                val translated = engine.generate(prompt, maxTokens = tokenBudget, temperature = 0f) { partial ->
+                    postUi {
+                        status.text = "Traduciendo…"
+                        output.text = "Traducción en curso:\\n" + partial
+                    }
+                }.trim()
                 val generationMillis = System.currentTimeMillis() - generationStartedAt
                 require(translated.isNotBlank()) {
                     "El motor local terminó sin devolver texto. Revisa el modelo GGUF y el registro nativo."
