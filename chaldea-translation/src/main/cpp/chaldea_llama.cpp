@@ -33,6 +33,34 @@ struct Engine {
 Engine * fromHandle(jlong handle) { return reinterpret_cast<Engine *>(handle); }
 std::once_flag backendInitFlag;
 
+jstring toJavaString(JNIEnv * env, const std::string & value);\n\nstruct JniCallback {
+    JNIEnv * env = nullptr;
+    jobject listener = nullptr;
+    jmethodID method = nullptr;
+};
+
+bool reportLoadProgress(float progress, void * userData) {
+    auto * callback = static_cast<JniCallback *>(userData);
+    if (!callback || !callback->env || !callback->listener || !callback->method) return true;
+    callback->env->CallVoidMethod(
+        callback->listener, callback->method,
+        static_cast<jint>(std::clamp(progress, 0.0f, 1.0f) * 100.0f));
+    if (callback->env->ExceptionCheck()) {
+        callback->env->ExceptionClear();
+        return false;
+    }
+    return true;
+}
+
+void reportPartialText(JNIEnv * env, JniCallback * callback, const std::string & text) {
+    if (!callback || !callback->listener || !callback->method) return;
+    jstring snapshot = toJavaString(env, text);
+    if (!snapshot) return;
+    env->CallVoidMethod(callback->listener, callback->method, snapshot);
+    env->DeleteLocalRef(snapshot);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
 void appendUtf8(std::string & out, uint32_t cp) {
     if (cp <= 0x7F) {
         out.push_back(static_cast<char>(cp));
@@ -137,7 +165,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeCreate(JNIEnv *, jobject) {
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_chaldea_translation_NativeLlamaEngine_nativeLoad(
-        JNIEnv * env, jobject, jlong handle, jstring jpath, jint contextSize, jint threads) {
+        JNIEnv * env, jobject, jlong handle, jstring jpath, jint contextSize, jint threads, jobject listener) {
     Engine * engine = fromHandle(handle);
     if (!engine || !jpath) return JNI_FALSE;
     const std::string path = fromJavaString(env, jpath);
@@ -146,6 +174,21 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeLoad(
     engine->unload();
     llama_model_params modelParams = llama_model_default_params();
     modelParams.n_gpu_layers = 0;
+    JniCallback loadCallback;
+    if (listener) {
+        loadCallback.env = env;
+        loadCallback.listener = listener;
+        jclass listenerClass = env->GetObjectClass(listener);
+        loadCallback.method = env->GetMethodID(listenerClass, "onProgress", "(I)V");
+        env->DeleteLocalRef(listenerClass);
+        if (!loadCallback.method) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            engine->unload();
+            return JNI_FALSE;
+        }
+        modelParams.progress_callback = reportLoadProgress;
+        modelParams.progress_callback_user_data = &loadCallback;
+    }
     const auto loadStart = std::chrono::steady_clock::now();
     engine->model = llama_model_load_from_file(path.c_str(), modelParams);
     if (!engine->model) {
@@ -196,7 +239,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeLoad(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
-        JNIEnv * env, jobject, jlong handle, jstring jprompt, jint maxTokens, jfloat temperature) {
+        JNIEnv * env, jobject, jlong handle, jstring jprompt, jint maxTokens, jfloat temperature, jobject listener) {
     Engine * engine = fromHandle(handle);
     if (!engine || !engine->model || !engine->context || !engine->batch ||
         !engine->chatTemplates || !jprompt) return toJavaString(env, "");
@@ -285,6 +328,15 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
     const int32_t limit = std::clamp(static_cast<int32_t>(maxTokens), 1, std::min(512, remaining));
     int32_t generated = 0;
     int64_t firstTokenMs = -1;
+    JniCallback streamCallback;
+    if (listener) {
+        streamCallback.env = env;
+        streamCallback.listener = listener;
+        jclass listenerClass = env->GetObjectClass(listener);
+        streamCallback.method = env->GetMethodID(listenerClass, "onPartialText", "(Ljava/lang/String;)V");
+        env->DeleteLocalRef(listenerClass);
+        if (!streamCallback.method && env->ExceptionCheck()) env->ExceptionClear();
+    }
     const auto generationStart = std::chrono::steady_clock::now();
     for (int32_t i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, engine->context, -1);
@@ -293,6 +345,9 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
         const int32_t n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
         if (n > 0) output.append(piece, static_cast<size_t>(n));
         ++generated;
+        if (streamCallback.method && (generated % 4 == 0 || i + 1 == limit)) {
+            reportPartialText(env, &streamCallback, output);
+        }
         if (firstTokenMs < 0) {
             firstTokenMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - generationStart).count();
