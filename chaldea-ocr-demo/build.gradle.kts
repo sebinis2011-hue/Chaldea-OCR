@@ -12,7 +12,7 @@ android {
         versionName = "0.1.0"
     }
 
-    compileOptions {
+    // This signed release variant is a CI/device-test artifact only. It uses the\n    // debug certificate so it can be installed without a maintainer release key.\n    buildTypes {\n        getByName("release") {\n            signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = false\n        }\n    }\n\n    compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
