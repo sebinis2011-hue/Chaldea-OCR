@@ -59,7 +59,7 @@ class MainActivity : Activity() {
             textSize = 22f
         }
         status = TextView(this).apply {
-            text = "Preparando modelos japoneses…"
+            text = "Preparando modelos de japonés e inglés…"
             textSize = 15f
             setPadding(0, 16, 0, 16)
         }
@@ -236,7 +236,7 @@ class MainActivity : Activity() {
         if (requestCode != PICK_IMAGE) return
         if (!modelsReady || destroyed) return
         chooseButton.isEnabled = false
-        status.text = "Reconociendo texto japonés…"
+        status.text = "Reconociendo texto japonés e inglés…"
         worker.execute {
             var bitmap: Bitmap? = null
             try {
@@ -248,7 +248,7 @@ class MainActivity : Activity() {
                 val result = engine.recognize(
                     OcrInput(image),
                     OcrOptions(
-                        languageTags = listOf("ja"),
+                        languageTags = listOf("ja", "en"),
                         maxRegions = 256,
                         writingDirection = OcrWritingDirection.HORIZONTAL,
                     ),
