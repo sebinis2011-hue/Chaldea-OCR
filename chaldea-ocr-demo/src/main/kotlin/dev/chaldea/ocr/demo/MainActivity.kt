@@ -242,6 +242,8 @@ class MainActivity : Activity() {
             try {
                 val image = decodeBitmap(uri)
                 bitmap = image
+                // Do not keep the 2B GGUF resident while ONNX Runtime performs OCR.
+                localEngine?.unloadModel()
                 val engine = paddleEngine ?: PaddleOcrEngine(PaddleModelFiles(modelRoot)).also {
                     paddleEngine = it
                 }
@@ -304,6 +306,10 @@ class MainActivity : Activity() {
         status.text = "Cargando motor local y traduciendo regiones…"
         worker.execute {
             try {
+                // OCR output is already copied into OcrResult. Release ONNX/OpenCV
+                // sessions before loading the 2B GGUF to avoid overlapping memory peaks.
+                paddleEngine?.close()
+                paddleEngine = null
                 val glossary = FateGlossary.fromAssets(assets)
                 val engine = localEngine ?: NativeLlamaEngine().also { localEngine = it }
                 val loadStartedAt = System.currentTimeMillis()
