@@ -20,6 +20,25 @@ class GameTextLayoutTest {
     }
 
     @Test
+    fun classifiesEnglishDialogueInTheLowerDialogueArea() {
+        val dialogue = TextRegion(
+            "Not a great sign when one of the real Charles's knights is laughing at you.",
+            TextBounds(39, 330, 900, 410),
+        )
+        val result = OcrResult(1000, 600, listOf(dialogue), "test")
+
+        assertEquals(GameTextKind.DIALOGUE, GameTextLayout.group(result).single().kind)
+    }
+
+    @Test
+    fun classifiesEnglishFgoMenuLabelsAsUi() {
+        val menu = TextRegion("Summon", TextBounds(800, 20, 950, 65))
+        val result = OcrResult(1000, 600, listOf(menu), "test")
+
+        assertEquals(GameTextKind.UI, GameTextLayout.group(result).single().kind)
+    }
+
+    @Test
     fun keepsUncertainTextInsteadOfDiscardingIt() {
         val uncertain = TextRegion("謎の文字列", TextBounds(300, 250, 500, 290))
         val result = OcrResult(1608, 720, listOf(uncertain), "test")
