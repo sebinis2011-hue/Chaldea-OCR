@@ -47,8 +47,8 @@ object TranslationValidator {
 /** In-process inference contract implemented by the Android llama.cpp JNI adapter. */
 interface LocalInferenceEngine : AutoCloseable {
     val isModelLoaded: Boolean
-    suspend fun loadModel(modelPath: String, contextSize: Int, threads: Int)
-    suspend fun generate(prompt: String, maxTokens: Int, temperature: Float = 0f): String
-    suspend fun unloadModel()
+    fun loadModel(modelPath: String, contextSize: Int, threads: Int)
+    fun generate(prompt: String, maxTokens: Int, temperature: Float = 0f): String
+    fun unloadModel()
     override fun close()
 }
