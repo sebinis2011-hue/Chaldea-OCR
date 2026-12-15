@@ -38,7 +38,7 @@ object TranslationValidator {
         if (text.isEmpty() || term.isEmpty()) return false
         if (term.all { !it.isLetterOrDigit() && !it.isWhitespace() }) return term in text
         if (term.all { it.code < 128 }) {
-            return Regex("(?<!\\\\w)${Regex.escape(term)}(?!\\\\w)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+            return Regex("(?<!\\w)${Regex.escape(term)}(?!\\w)", RegexOption.IGNORE_CASE).containsMatchIn(text)
         }
         return text.contains(term, ignoreCase = true)
     }
