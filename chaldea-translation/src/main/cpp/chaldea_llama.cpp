@@ -89,10 +89,22 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
     // state from the previous region into the next one.
     llama_memory_clear(llama_get_memory(engine->context), false);
     const llama_vocab * vocab = llama_model_get_vocab(engine->model);
-    const int32_t needed = -llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), nullptr, 0, true, true);
+    // Respect the GGUF model chat template when one is available.
+    std::string formattedPrompt = prompt;
+    const char * chatTemplate = llama_model_chat_template(engine->model, nullptr);
+    if (chatTemplate && chatTemplate[0] != '\\0') {
+        llama_chat_message message = {"user", prompt.c_str()};
+        const int32_t required = llama_chat_apply_template(chatTemplate, &message, 1, true, nullptr, 0);
+        if (required > 0) {
+            std::vector<char> formatted((size_t) required + 1);
+            const int32_t written = llama_chat_apply_template(chatTemplate, &message, 1, true, formatted.data(), (int32_t) formatted.size());
+            if (written > 0 && written <= (int32_t) formatted.size()) formattedPrompt.assign(formatted.data(), (size_t) written);
+        }
+    }
+    const int32_t needed = -llama_tokenize(vocab, formattedPrompt.c_str(), (int32_t) formattedPrompt.size(), nullptr, 0, true, true);
     if (needed <= 0 || needed >= engine->context_size - 8) return env->NewStringUTF("");
     std::vector<llama_token> tokens((size_t) needed);
-    if (llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), tokens.data(), needed, true, true) < 0) return env->NewStringUTF("");
+    if (llama_tokenize(vocab, formattedPrompt.c_str(), (int32_t) formattedPrompt.size(), tokens.data(), needed, true, true) < 0) return env->NewStringUTF("");
 
     llama_batch_ext_clear(engine->batch);
     for (int32_t i = 0; i < needed; ++i) {
