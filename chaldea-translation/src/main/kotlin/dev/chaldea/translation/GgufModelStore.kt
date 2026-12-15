@@ -33,7 +33,12 @@ class GgufModelStore(context: Context) {
             ?: "translation-model.gguf"
         require(displayName.endsWith(".gguf", ignoreCase = true)) { "El archivo seleccionado no es GGUF." }
 
-        val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+        val rawBaseName = displayName.substringBeforeLast('.', displayName)
+        val safeBaseName = rawBaseName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .trim('.', '_')
+            .take(90)
+            .ifBlank { "translation-model" }
+        val safeName = "$safeBaseName.gguf"
         val target = File(modelsDir, safeName)
         val temporary = File(modelsDir, "$safeName.importing")
         val backup = File(modelsDir, "$safeName.previous")
@@ -74,8 +79,10 @@ class GgufModelStore(context: Context) {
                 "No se pudo proteger el modelo anterior antes de reemplazarlo."
             }
             if (!temporary.renameTo(target)) {
-                if (backup.exists()) backup.renameTo(target)
-                error("No se pudo guardar el nuevo modelo; se conservó la versión anterior.")
+                if (backup.exists() && !backup.renameTo(target)) {
+                    error("No se pudo instalar el modelo nuevo ni restaurar el anterior. La copia anterior sigue protegida en: ${backup.absolutePath}")
+                }
+                error("No se pudo guardar el nuevo modelo; se restauró la versión anterior.")
             }
             if (backup.exists()) backup.delete()
         } finally {
