@@ -5,6 +5,45 @@ import android.content.res.AssetManager
 
 enum class TranslationContentType(val wireValue: String) {
     DIALOGUE("dialogue"), NARRATION("narration"), THOUGHT("thought"), ABILITY("ability")
+    /**
+     * Compact prompt aligned with the official Index-Translate instruction format.
+     * Keep the OCR batch short: repeating long English constraints adds prefill
+     * cost on mobile without improving the model's core translation task.
+     */
+    fun buildForIndexTranslate(
+        source: String,
+        glossary: FateGlossary,
+        contentType: TranslationContentType = TranslationContentType.DIALOGUE,
+    ): String {
+        require(source.isNotBlank()) { "El texto que se va a traducir esta vacio." }
+        val hardRules = mutableListOf(
+            "保留每行编号、顺序和换行。不得遗漏、添加、总结或重复任何内容。",
+            "保留人物、地点、职阶和专有名词；术语表中指定的译法必须严格遵守。"
+        )
+        glossary.relevant(source)
+            .filter { it.mode in listOf("fixed", "preserve") && glossary.fixedTermsEnabled() }
+            .forEach { term ->
+                term.sources.forEach { hardRules += "$it → ${term.target}" }
+            }
+
+        val styleNote = when (contentType) {
+            TranslationContentType.DIALOGUE -> "使用自然的拉丁美洲西班牙语，保留角色语气、口语节奏、讽刺和幽默。"
+            TranslationContentType.NARRATION -> "使用自然流畅的拉丁美洲西班牙语叙述，保留原文氛围和节奏。"
+            TranslationContentType.THOUGHT -> "保留角色内心独白的语气、犹豫和情绪。"
+            TranslationContentType.ABILITY -> "准确保留技能效果、条件、限制和因果关系。"
+        }
+        return buildString {
+            append("请将以下文本翻译为西班牙语（拉丁美洲），直接输出译文，不要进行任何解释。")
+            append("\\n\\n〖源文〗\\n")
+            append(source)
+            append("\\n\\n1. 〖硬性要求〗")
+            append(hardRules.joinToString("；"))
+            append("\\n2. 〖注意〗")
+            append(styleNote)
+            append(" 这是Fate/Grand Order游戏文本。")
+            append("\\n只输出译文。")
+        }
+    }
 }
 
 data class GlossaryTerm(
