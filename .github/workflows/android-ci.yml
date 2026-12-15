@@ -195,7 +195,7 @@ jobs:
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.
       - name: Run Android instrumentation tests (manual dispatch)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/fgo-ui-strengthening-screen' || github.head_ref == 'test/fgo-ui-strengthening-screen'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
