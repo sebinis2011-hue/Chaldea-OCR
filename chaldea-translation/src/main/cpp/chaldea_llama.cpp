@@ -92,7 +92,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
     // Respect the GGUF model chat template when one is available.
     std::string formattedPrompt = prompt;
     const char * chatTemplate = llama_model_chat_template(engine->model, nullptr);
-    if (chatTemplate && chatTemplate[0] != '\\0') {
+    if (chatTemplate && chatTemplate[0] != '\0') {
         llama_chat_message message = {"user", prompt.c_str()};
         const int32_t required = llama_chat_apply_template(chatTemplate, &message, 1, true, nullptr, 0);
         if (required > 0) {
