@@ -324,14 +324,14 @@ class MainActivity : Activity() {
                 val numberedSource = selected.mapIndexed { index, region ->
                     "${index + 1}. ${region.text}"
                 }.joinToString("\n")
-                val prompt = TranslationPromptBuilder.build(
+                val prompt = TranslationPromptBuilder.buildForIndexTranslate(
                     source = numberedSource,
                     glossary = glossary,
                     contentType = TranslationContentType.DIALOGUE,
-                    context = "Captura de Fate/Grand Order. Mantén cada línea numerada en su propio renglón. Conserva nombres propios y terminología oficial.",
                 )
-                val tokenBudget = (numberedSource.length * 0.9 + selected.size * 8 + 24)
-                    .toInt().coerceIn(64, MAX_BATCH_OUTPUT_TOKENS)
+                val sourceCharacters = numberedSource.codePointCount(0, numberedSource.length)
+                val tokenBudget = (sourceCharacters * 1.2 + selected.size * 10 + 32)
+                    .toInt().coerceIn(96, MAX_BATCH_OUTPUT_TOKENS)
                 postUi {
                     status.text = "Modelo listo (${loadMillis} ms). Traduciendo ${selected.size} líneas en un solo bloque…"
                     output.text = "Motor local preparado.\nCarga del modelo: ${loadMillis} ms\nLíneas: ${selected.size}\nGenerando traducción…"
@@ -422,7 +422,7 @@ class MainActivity : Activity() {
         private const val PICK_IMAGE = 42
         private const val PICK_MODEL = 43
         private const val MAX_TRANSLATION_REGIONS = 32
-        private const val MAX_BATCH_OUTPUT_TOKENS = 144
+        private const val MAX_BATCH_OUTPUT_TOKENS = 256
         private const val MAX_DECODE_DIMENSION = 4096
     }
 }
