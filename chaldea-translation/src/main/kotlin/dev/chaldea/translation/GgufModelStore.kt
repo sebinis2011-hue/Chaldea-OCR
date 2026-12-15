@@ -5,8 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
-import java.io.FileOutputStream
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.security.MessageDigest
 
 /**
@@ -36,8 +36,15 @@ class GgufModelStore(context: Context) {
         val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
         val target = File(modelsDir, safeName)
         val temporary = File(modelsDir, "$safeName.importing")
+        val backup = File(modelsDir, "$safeName.previous")
         val digest = MessageDigest.getInstance("SHA-256")
         var copied = 0L
+
+        // Recover a previous model if the process died between the two atomic renames.
+        if (!target.exists() && backup.exists()) {
+            check(backup.renameTo(target)) { "No se pudo recuperar la versión anterior del modelo." }
+        }
+
         try {
             resolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(temporary).use { output ->
@@ -53,17 +60,28 @@ class GgufModelStore(context: Context) {
                 }
             } ?: error("Android no pudo abrir el archivo seleccionado.")
             require(copied >= 4L) { "El archivo GGUF está vacío o incompleto." }
+
             val magic = ByteArray(4)
             FileInputStream(temporary).use { input ->
                 check(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
                     "El archivo seleccionado no tiene una cabecera GGUF válida."
                 }
             }
-            if (target.exists()) target.delete()
-            check(temporary.renameTo(target)) { "No se pudo guardar el modelo en el almacenamiento privado." }
+
+            // Preserve the previous model until the replacement has been committed.
+            if (backup.exists()) check(backup.delete()) { "No se pudo limpiar una copia de seguridad antigua." }
+            if (target.exists()) check(target.renameTo(backup)) {
+                "No se pudo proteger el modelo anterior antes de reemplazarlo."
+            }
+            if (!temporary.renameTo(target)) {
+                if (backup.exists()) backup.renameTo(target)
+                error("No se pudo guardar el nuevo modelo; se conservó la versión anterior.")
+            }
+            if (backup.exists()) backup.delete()
         } finally {
             if (temporary.exists()) temporary.delete()
         }
+
         val model = Model(safeName, target.absolutePath, copied, digest.digest().joinToString("") { "%02x".format(it) })
         preferences.edit().putString("selected_model_path", model.path).putString("selected_model_name", model.name).apply()
         return model
