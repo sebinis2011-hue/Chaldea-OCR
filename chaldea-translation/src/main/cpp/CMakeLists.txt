@@ -5,11 +5,9 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-# Statically link llama.cpp/ggml into the single JNI library so Android only loads one project-owned .so.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
-# Keep the native build lean for Android phones. CPU is the guaranteed backend;
-# GPU backends can be added later behind device-specific capability checks.
+# Keep the native build lean for Android phones. CPU is the guaranteed backend.
 set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_SERVER OFF CACHE BOOL "" FORCE)
@@ -19,7 +17,7 @@ set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
 set(GGML_OPENCL OFF CACHE BOOL "" FORCE)
 set(GGML_CUDA OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_APP OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
@@ -35,8 +33,10 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(llama_cpp)
 
 add_library(chaldea_llama SHARED chaldea_llama.cpp)
-target_include_directories(chaldea_llama PRIVATE ${llama_cpp_SOURCE_DIR}/include)
-target_link_libraries(chaldea_llama PRIVATE llama android log)
+target_include_directories(chaldea_llama PRIVATE
+    ${llama_cpp_SOURCE_DIR}/include
+    ${llama_cpp_SOURCE_DIR}/common
+)
+target_link_libraries(chaldea_llama PRIVATE llama llama-common android log)
 target_compile_options(chaldea_llama PRIVATE -Wall -Wextra -Wno-unused-parameter)
-# Android 15+ devices may use 16 KB memory pages.
 target_link_options(chaldea_llama PRIVATE "-Wl,-z,max-page-size=16384")
