@@ -3,6 +3,7 @@ plugins { id("com.android.library") }
 android {
     namespace = "dev.chaldea.translation"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         minSdk = 26
         aarMetadata { minCompileSdk = 26 }
