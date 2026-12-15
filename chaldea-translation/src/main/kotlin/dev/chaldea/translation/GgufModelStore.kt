@@ -1,0 +1,66 @@
+package dev.chaldea.translation
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+
+/**
+ * Copies a user-selected GGUF into app-private storage. No broad storage permission,
+ * root, Termux, or model auto-download is required.
+ */
+class GgufModelStore(context: Context) {
+    private val appContext = context.applicationContext
+    private val modelsDir = File(appContext.filesDir, "models").apply { mkdirs() }
+    private val preferences = appContext.getSharedPreferences("chaldea_models", Context.MODE_PRIVATE)
+
+    data class Model(val name: String, val path: String, val sizeBytes: Long, val sha256: String)
+
+    fun importFrom(uri: Uri): Model {
+        val resolver = appContext.contentResolver
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?: "translation-model.gguf"
+        require(displayName.endsWith(".gguf", ignoreCase = true)) { "El archivo seleccionado no es GGUF." }
+
+        val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+        val target = File(modelsDir, safeName)
+        val temporary = File(modelsDir, "$safeName.importing")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var copied = 0L
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(temporary).use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
+                        copied += count
+                    }
+                    output.fd.sync()
+                }
+            } ?: error("Android no pudo abrir el archivo seleccionado.")
+            require(copied > 0L) { "El archivo GGUF está vacío." }
+            if (target.exists()) target.delete()
+            check(temporary.renameTo(target)) { "No se pudo guardar el modelo en el almacenamiento privado." }
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
+        val model = Model(safeName, target.absolutePath, copied, digest.digest().joinToString("") { "%02x".format(it) })
+        preferences.edit().putString("selected_model_path", model.path).putString("selected_model_name", model.name).apply()
+        return model
+    }
+
+    fun selectedModelPath(): String? = preferences.getString("selected_model_path", null)
+        ?.takeIf { File(it).isFile }
+
+    fun listModels(): List<Model> = modelsDir.listFiles()
+        ?.filter { it.isFile && it.extension.equals("gguf", ignoreCase = true) }
+        ?.map { Model(it.name, it.absolutePath, it.length(), "") }
+        ?.sortedBy { it.name.lowercase() }
+        ?: emptyList()
+}
