@@ -11,7 +11,6 @@ namespace {
 struct Engine {
     llama_model * model = nullptr;
     llama_context * context = nullptr;
-    llama_sampler * sampler = nullptr;
     llama_batch_ext * batch = nullptr;
     int32_t context_size = 2048;
     int32_t threads = 3;
@@ -19,7 +18,6 @@ struct Engine {
     ~Engine() { unload(); }
     void unload() {
         if (batch) { llama_batch_ext_free(batch); batch = nullptr; }
-        if (sampler) { llama_sampler_free(sampler); sampler = nullptr; }
         if (context) { llama_free(context); context = nullptr; }
         if (model) { llama_model_free(model); model = nullptr; }
     }
@@ -67,11 +65,12 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeLoad(
         return JNI_FALSE;
     }
 
-    auto samplerParams = llama_sampler_chain_default_params();
-    engine->sampler = llama_sampler_chain_init(samplerParams);
-    llama_sampler_chain_add(engine->sampler, llama_sampler_init_greedy());
     engine->batch = llama_batch_ext_init(engine->context);
-    return engine->batch != nullptr ? JNI_TRUE : JNI_FALSE;
+    if (!engine->batch) {
+        engine->unload();
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -84,6 +83,9 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
     std::string prompt(promptChars);
     env->ReleaseStringUTFChars(jprompt, promptChars);
 
+    // Each OCR region is an independent translation request. Never leak KV-cache
+    // state from the previous region into the next one.
+    llama_memory_clear(llama_get_memory(engine->context), false);
     const llama_vocab * vocab = llama_model_get_vocab(engine->model);
     const int32_t needed = -llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), nullptr, 0, true, true);
     if (needed <= 0 || needed >= engine->context_size - 8) return env->NewStringUTF("");
