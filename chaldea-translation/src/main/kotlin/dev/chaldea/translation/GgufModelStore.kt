@@ -22,7 +22,7 @@ class GgufModelStore(context: Context) {
 
     fun createOpenDocumentIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
-        type = "application/octet-stream"
+        type = "*/*"
         putExtra(Intent.EXTRA_TITLE, "Seleccionar modelo GGUF")
     }
 
