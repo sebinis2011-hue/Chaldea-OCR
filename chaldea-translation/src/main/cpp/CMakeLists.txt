@@ -33,3 +33,5 @@ add_library(chaldea_llama SHARED chaldea_llama.cpp)
 target_include_directories(chaldea_llama PRIVATE ${llama_cpp_SOURCE_DIR}/include)
 target_link_libraries(chaldea_llama PRIVATE llama android log)
 target_compile_options(chaldea_llama PRIVATE -Wall -Wextra -Wno-unused-parameter)
+# Android 15+ devices may use 16 KB memory pages.
+target_link_options(chaldea_llama PRIVATE "-Wl,-z,max-page-size=16384")
