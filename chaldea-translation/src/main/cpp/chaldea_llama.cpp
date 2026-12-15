@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include <mutex>
 #include "llama.h"
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "ChaldeaLlama", __VA_ARGS__)
@@ -24,11 +25,12 @@ struct Engine {
 };
 
 Engine * fromHandle(jlong handle) { return reinterpret_cast<Engine *>(handle); }
+std::once_flag backendInitFlag;
 }
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_dev_chaldea_translation_NativeLlamaEngine_nativeCreate(JNIEnv *, jobject) {
-    llama_backend_init();
+    std::call_once(backendInitFlag, [] { llama_backend_init(); });
     return reinterpret_cast<jlong>(new Engine());
 }
 
