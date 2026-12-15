@@ -27,6 +27,20 @@ class TranslationCoreTest {
         assertTrue(TranslationPromptBuilder.build("Deals damage.", glossary, TranslationContentType.ABILITY).contains("ability description"))
     }
 
+    @Test fun indexTranslatePromptUsesCompactOfficialInstructionAndGlossary() {
+        val source = "1. 令呪を使ってください。\\n2. Master, hurry!"
+        val prompt = TranslationPromptBuilder.buildForIndexTranslate(source, glossary)
+
+        assertTrue(prompt.startsWith("请将以下文本翻译为西班牙语（拉丁美洲）"))
+        assertTrue(prompt.contains("〖源文〗"))
+        assertTrue(prompt.contains(source))
+        assertTrue(prompt.contains("令呪 → Command Spell"))
+        assertTrue(prompt.contains("Master → Master"))
+        assertTrue(prompt.contains("保留每行编号、顺序和换行"))
+        assertTrue(prompt.length < 900)
+        assertFalse(prompt.contains("Target language: natural, neutral Latin American Spanish"))
+    }
+
     @Test fun validationFindsMissingFixedTerms() {
         val result = TranslationValidator.validate(
             "Noble Phantasm activated.", "El poder se ha activado.", glossary
