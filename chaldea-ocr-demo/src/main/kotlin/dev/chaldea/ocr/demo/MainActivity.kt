@@ -342,7 +342,7 @@ class MainActivity : Activity() {
                 val translated = engine.generate(prompt, maxTokens = tokenBudget, temperature = 0f) { partial ->
                     postUi {
                         status.text = "Traduciendo…"
-                        output.text = "Traducción en curso:\\n" + partial
+                        output.text = "Traducción en curso:\n" + partial
                     }
                 }.trim()
                 val generationMillis = System.currentTimeMillis() - generationStartedAt
