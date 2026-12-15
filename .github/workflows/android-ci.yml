@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/standalone-android-runtime]
   pull_request:
     branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
   workflow_dispatch:
@@ -40,7 +40,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run checks and build debug/release libraries
-        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease :chaldea-ocr-paddle:check :chaldea-ocr-paddle:assembleDebug :chaldea-ocr-paddle:assembleRelease :chaldea-ocr-demo:check :chaldea-ocr-demo:assembleDebug
+        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease :chaldea-ocr-paddle:check :chaldea-ocr-paddle:assembleDebug :chaldea-ocr-paddle:assembleRelease :chaldea-ocr-demo:check :chaldea-ocr-demo:assembleDebug :chaldea-translation:check :chaldea-translation:assembleDebug :chaldea-translation:assembleRelease
 
       - name: Verify official OpenCV native ELF alignment
         shell: bash
