@@ -1,11 +1,15 @@
 #include <jni.h>
 #include <android/log.h>
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <mutex>
 #include "llama.h"
+#include "chat.h"
 
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "ChaldeaLlama", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "ChaldeaLlama", __VA_ARGS__)
 
 namespace {
@@ -13,11 +17,13 @@ struct Engine {
     llama_model * model = nullptr;
     llama_context * context = nullptr;
     llama_batch_ext * batch = nullptr;
+    common_chat_templates_ptr chatTemplates;
     int32_t context_size = 2048;
     int32_t threads = 3;
 
     ~Engine() { unload(); }
     void unload() {
+        chatTemplates.reset();
         if (batch) { llama_batch_ext_free(batch); batch = nullptr; }
         if (context) { llama_free(context); context = nullptr; }
         if (model) { llama_model_free(model); model = nullptr; }
@@ -26,6 +32,101 @@ struct Engine {
 
 Engine * fromHandle(jlong handle) { return reinterpret_cast<Engine *>(handle); }
 std::once_flag backendInitFlag;
+
+void appendUtf8(std::string & out, uint32_t cp) {
+    if (cp <= 0x7F) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FF) {
+        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+}
+
+// JNI GetStringUTFChars uses Modified UTF-8. llama.cpp expects standard UTF-8.
+std::string fromJavaString(JNIEnv * env, jstring value) {
+    if (!value) return {};
+    const jsize length = env->GetStringLength(value);
+    const jchar * chars = env->GetStringChars(value, nullptr);
+    if (!chars) return {};
+    std::string out;
+    out.reserve(static_cast<size_t>(length) * 3);
+    for (jsize i = 0; i < length; ++i) {
+        uint32_t cp = chars[i];
+        if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < length) {
+            const uint32_t low = chars[i + 1];
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                ++i;
+            } else {
+                cp = 0xFFFD;
+            }
+        } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+            cp = 0xFFFD;
+        }
+        appendUtf8(out, cp);
+    }
+    env->ReleaseStringChars(value, chars);
+    return out;
+}
+
+// Convert standard UTF-8 model output to UTF-16 before creating a Java String.
+// This preserves supplementary CJK characters that NewStringUTF cannot represent.
+jstring toJavaString(JNIEnv * env, const std::string & value) {
+    std::vector<jchar> utf16;
+    utf16.reserve(value.size());
+    size_t i = 0;
+    while (i < value.size()) {
+        const uint8_t first = static_cast<uint8_t>(value[i]);
+        uint32_t cp = 0xFFFD;
+        size_t count = 1;
+        if (first <= 0x7F) {
+            cp = first;
+        } else if ((first & 0xE0) == 0xC0 && i + 1 < value.size()) {
+            const uint8_t b1 = static_cast<uint8_t>(value[i + 1]);
+            if ((b1 & 0xC0) == 0x80) {
+                cp = ((first & 0x1F) << 6) | (b1 & 0x3F);
+                count = 2;
+                if (cp < 0x80) cp = 0xFFFD;
+            }
+        } else if ((first & 0xF0) == 0xE0 && i + 2 < value.size()) {
+            const uint8_t b1 = static_cast<uint8_t>(value[i + 1]);
+            const uint8_t b2 = static_cast<uint8_t>(value[i + 2]);
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80) {
+                cp = ((first & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F);
+                count = 3;
+                if (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
+            }
+        } else if ((first & 0xF8) == 0xF0 && i + 3 < value.size()) {
+            const uint8_t b1 = static_cast<uint8_t>(value[i + 1]);
+            const uint8_t b2 = static_cast<uint8_t>(value[i + 2]);
+            const uint8_t b3 = static_cast<uint8_t>(value[i + 3]);
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 && (b3 & 0xC0) == 0x80) {
+                cp = ((first & 0x07) << 18) | ((b1 & 0x3F) << 12) |
+                     ((b2 & 0x3F) << 6) | (b3 & 0x3F);
+                count = 4;
+                if (cp < 0x10000 || cp > 0x10FFFF) cp = 0xFFFD;
+            }
+        }
+        i += count;
+        if (cp <= 0xFFFF) {
+            utf16.push_back(static_cast<jchar>(cp));
+        } else {
+            cp -= 0x10000;
+            utf16.push_back(static_cast<jchar>(0xD800 + (cp >> 10)));
+            utf16.push_back(static_cast<jchar>(0xDC00 + (cp & 0x3FF)));
+        }
+    }
+    return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
+}
 }
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -39,16 +140,29 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeLoad(
         JNIEnv * env, jobject, jlong handle, jstring jpath, jint contextSize, jint threads) {
     Engine * engine = fromHandle(handle);
     if (!engine || !jpath) return JNI_FALSE;
-    const char * path = env->GetStringUTFChars(jpath, nullptr);
-    if (!path) return JNI_FALSE;
+    const std::string path = fromJavaString(env, jpath);
+    if (path.empty()) return JNI_FALSE;
 
     engine->unload();
     llama_model_params modelParams = llama_model_default_params();
-    modelParams.n_gpu_layers = 0; // CPU baseline; no unsupported GPU assumption.
-    engine->model = llama_model_load_from_file(path, modelParams);
-    env->ReleaseStringUTFChars(jpath, path);
+    modelParams.n_gpu_layers = 0;
+    const auto loadStart = std::chrono::steady_clock::now();
+    engine->model = llama_model_load_from_file(path.c_str(), modelParams);
     if (!engine->model) {
         LOGE("Could not load selected GGUF model");
+        return JNI_FALSE;
+    }
+
+    try {
+        engine->chatTemplates = common_chat_templates_init(engine->model, "");
+    } catch (const std::exception & error) {
+        LOGE("Could not initialize model chat template: %s", error.what());
+        engine->unload();
+        return JNI_FALSE;
+    }
+    if (!engine->chatTemplates) {
+        LOGE("Model did not provide a usable chat-template runtime");
+        engine->unload();
         return JNI_FALSE;
     }
 
@@ -70,8 +184,13 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeLoad(
     engine->batch = llama_batch_ext_init(engine->context);
     if (!engine->batch) {
         engine->unload();
+        LOGE("Could not create llama batch");
         return JNI_FALSE;
     }
+    const auto loadMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - loadStart).count();
+    LOGI("Model loaded: context=%d threads=%d load_ms=%lld", engine->context_size,
+         engine->threads, static_cast<long long>(loadMs));
     return JNI_TRUE;
 }
 
@@ -79,70 +198,127 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
         JNIEnv * env, jobject, jlong handle, jstring jprompt, jint maxTokens, jfloat temperature) {
     Engine * engine = fromHandle(handle);
-    if (!engine || !engine->model || !engine->context || !engine->batch || !jprompt) return nullptr;
-    const char * promptChars = env->GetStringUTFChars(jprompt, nullptr);
-    if (!promptChars) return nullptr;
-    std::string prompt(promptChars);
-    env->ReleaseStringUTFChars(jprompt, promptChars);
+    if (!engine || !engine->model || !engine->context || !engine->batch ||
+        !engine->chatTemplates || !jprompt) return toJavaString(env, "");
 
-    // Each OCR region is an independent translation request. Never leak KV-cache
-    // state from the previous region into the next one.
+    const std::string prompt = fromJavaString(env, jprompt);
+    if (prompt.empty()) return toJavaString(env, "");
+
     llama_memory_clear(llama_get_memory(engine->context), false);
+    common_chat_templates_inputs templateInputs;
+    common_chat_msg userMessage;
+    userMessage.role = "user";
+    userMessage.content = prompt;
+    templateInputs.messages.push_back(std::move(userMessage));
+    templateInputs.add_generation_prompt = true;
+    templateInputs.use_jinja = true;
+    templateInputs.enable_thinking = false;
+    templateInputs.chat_template_kwargs["enable_thinking"] = "false";
+
+    std::string formattedPrompt;
+    try {
+        const common_chat_params formatted = common_chat_templates_apply(
+            engine->chatTemplates.get(), templateInputs);
+        formattedPrompt = formatted.prompt.str();
+    } catch (const std::exception & error) {
+        LOGE("Chat-template formatting failed: %s", error.what());
+        return toJavaString(env, "");
+    }
+    if (formattedPrompt.empty()) {
+        LOGE("Chat-template produced an empty prompt");
+        return toJavaString(env, "");
+    }
+
     const llama_vocab * vocab = llama_model_get_vocab(engine->model);
-    // Respect the GGUF model chat template when one is available.
-    std::string formattedPrompt = prompt;
-    const char * chatTemplate = llama_model_chat_template(engine->model, nullptr);
-    if (chatTemplate && chatTemplate[0] != '\0') {
-        llama_chat_message message = {"user", prompt.c_str()};
-        const int32_t required = llama_chat_apply_template(chatTemplate, &message, 1, true, nullptr, 0);
-        if (required > 0) {
-            std::vector<char> formatted((size_t) required + 1);
-            const int32_t written = llama_chat_apply_template(chatTemplate, &message, 1, true, formatted.data(), (int32_t) formatted.size());
-            if (written > 0 && written <= (int32_t) formatted.size()) formattedPrompt.assign(formatted.data(), (size_t) written);
+    const int32_t needed = -llama_tokenize(
+        vocab, formattedPrompt.c_str(), static_cast<int32_t>(formattedPrompt.size()),
+        nullptr, 0, true, true);
+    if (needed <= 0 || needed >= engine->context_size - 8) {
+        LOGE("Prompt token count is outside context: tokens=%d context=%d",
+             needed, engine->context_size);
+        return toJavaString(env, "");
+    }
+    std::vector<llama_token> tokens(static_cast<size_t>(needed));
+    if (llama_tokenize(vocab, formattedPrompt.c_str(),
+            static_cast<int32_t>(formattedPrompt.size()), tokens.data(), needed, true, true) < 0) {
+        LOGE("Prompt tokenization failed");
+        return toJavaString(env, "");
+    }
+
+    // Prefill in chunks no larger than n_batch. The old path submitted the
+    // complete prompt as one batch even though n_batch was capped at 512.
+    const int32_t prefillBatchSize = std::min<int32_t>(512, engine->context_size);
+    const auto prefillStart = std::chrono::steady_clock::now();
+    for (int32_t start = 0; start < needed; start += prefillBatchSize) {
+        llama_batch_ext_clear(engine->batch);
+        const int32_t end = std::min(needed, start + prefillBatchSize);
+        for (int32_t i = start; i < end; ++i) {
+            const int32_t idx = llama_batch_ext_add_token(engine->batch, 0, tokens[static_cast<size_t>(i)]);
+            const llama_pos pos = i;
+            llama_batch_ext_set_pos(engine->batch, idx, &pos);
+            if (i == needed - 1) llama_batch_ext_set_output_logits(engine->batch, idx, true);
+        }
+        if (llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, engine->batch) != 0) {
+            LOGE("Prompt prefill failed at token %d/%d", end, needed);
+            return toJavaString(env, "");
         }
     }
-    const int32_t needed = -llama_tokenize(vocab, formattedPrompt.c_str(), (int32_t) formattedPrompt.size(), nullptr, 0, true, true);
-    if (needed <= 0 || needed >= engine->context_size - 8) return env->NewStringUTF("");
-    std::vector<llama_token> tokens((size_t) needed);
-    if (llama_tokenize(vocab, formattedPrompt.c_str(), (int32_t) formattedPrompt.size(), tokens.data(), needed, true, true) < 0) return env->NewStringUTF("");
+    const auto prefillMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - prefillStart).count();
 
-    llama_batch_ext_clear(engine->batch);
-    for (int32_t i = 0; i < needed; ++i) {
-        const int32_t idx = llama_batch_ext_add_token(engine->batch, 0, tokens[(size_t)i]);
-        const llama_pos pos = i;
-        llama_batch_ext_set_pos(engine->batch, idx, &pos);
+    auto sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    if (!sampler) {
+        LOGE("Could not initialize sampler");
+        return toJavaString(env, "");
     }
-    llama_batch_ext_set_output_logits(engine->batch, needed - 1, true);
-
-    if (llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, engine->batch) != 0) return env->NewStringUTF("");
-    auto samplerParams = llama_sampler_chain_default_params();
-    llama_sampler * sampler = llama_sampler_chain_init(samplerParams);
     if (temperature <= 0.001f) {
         llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
     } else {
-        llama_sampler_chain_add(sampler, llama_sampler_init_temp(std::clamp((float)temperature, 0.05f, 1.5f)));
+        llama_sampler_chain_add(sampler, llama_sampler_init_temp(
+            std::clamp(static_cast<float>(temperature), 0.05f, 1.5f)));
         llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
 
     std::string output;
     int32_t position = needed;
-    const int32_t limit = std::clamp((int32_t)maxTokens, 1, std::min(512, engine->context_size - needed - 1));
+    const int32_t remaining = engine->context_size - needed - 1;
+    const int32_t limit = std::clamp(static_cast<int32_t>(maxTokens), 1, std::min(512, remaining));
+    int32_t generated = 0;
+    int64_t firstTokenMs = -1;
+    const auto generationStart = std::chrono::steady_clock::now();
     for (int32_t i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, engine->context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
         char piece[512];
         const int32_t n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
-        if (n > 0) output.append(piece, (size_t)n);
+        if (n > 0) output.append(piece, static_cast<size_t>(n));
+        ++generated;
+        if (firstTokenMs < 0) {
+            firstTokenMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - generationStart).count();
+        }
 
-        llama_batch_ext_clear(engine->batch);
-        const int32_t idx = llama_batch_ext_add_token(engine->batch, 0, token);
-        const llama_pos pos = position++;
-        llama_batch_ext_set_pos(engine->batch, idx, &pos);
-        llama_batch_ext_set_output_logits(engine->batch, 0, true);
-        if (llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, engine->batch) != 0) break;
+        if (i + 1 < limit) {
+            llama_batch_ext_clear(engine->batch);
+            const int32_t idx = llama_batch_ext_add_token(engine->batch, 0, token);
+            const llama_pos pos = position++;
+            llama_batch_ext_set_pos(engine->batch, idx, &pos);
+            llama_batch_ext_set_output_logits(engine->batch, idx, true);
+            if (llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, engine->batch) != 0) {
+                LOGE("Decode failed after generated token %d", generated);
+                break;
+            }
+        }
     }
+    const auto generationMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - generationStart).count();
     llama_sampler_free(sampler);
-    return env->NewStringUTF(output.c_str());
+    const double tokensPerSecond = generationMs > 0
+        ? (static_cast<double>(generated) * 1000.0 / static_cast<double>(generationMs)) : 0.0;
+    LOGI("Inference complete: prompt_tokens=%d output_tokens=%d prefill_ms=%lld first_token_ms=%lld generation_ms=%lld tok_s=%.2f",
+         needed, generated, static_cast<long long>(prefillMs), static_cast<long long>(firstTokenMs),
+         static_cast<long long>(generationMs), tokensPerSecond);
+    return toJavaString(env, output);
 }
 
 extern "C" JNIEXPORT void JNICALL
