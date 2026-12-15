@@ -146,7 +146,7 @@ object TranslationPromptBuilder {
         glossary.relevant(source)
             .filter { it.mode in listOf("fixed", "preserve") && glossary.fixedTermsEnabled() }
             .forEach { term ->
-                term.sources.forEach { hardRules += "\${it} → \${term.target}" }
+                term.sources.forEach { sourceTerm -> hardRules += sourceTerm + " → " + term.target }
             }
 
         val styleNote = when (contentType) {
