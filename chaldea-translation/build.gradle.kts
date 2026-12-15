@@ -10,7 +10,7 @@ android {
         consumerProguardFiles("consumer-rules.pro")
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
-            cmake { cppFlags += listOf("-std=c++17") }
+            cmake { cppFlags += "-std=c++17" }
         }
     }
     externalNativeBuild {
