@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Chaldea-OCR"
-include(":chaldea-ocr")
+include(":chaldea-ocr", ":chaldea-ocr-mlkit")
