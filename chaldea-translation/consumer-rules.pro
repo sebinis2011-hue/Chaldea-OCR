@@ -1,1 +1,1 @@
-# Consumer rules for the Chaldea translation module.\n
+# Consumer rules for the Chaldea translation module.
