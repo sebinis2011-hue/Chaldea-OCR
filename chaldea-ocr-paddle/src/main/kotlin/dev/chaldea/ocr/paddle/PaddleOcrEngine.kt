@@ -53,6 +53,13 @@ class PaddleOcrEngine(
         try {
             cancellationSignal?.throwIfCanceled()
             input.requireUsable()
+            if (options.writingDirection == dev.chaldea.ocr.OcrWritingDirection.VERTICAL) {
+                throw OcrException(
+                    OcrErrorCode.INVALID_INPUT,
+                    "PP-OCRv6 Small in this adapter has no validated Japanese vertical-text reading-order pipeline. " +
+                        "Use the Tesseract adapter with the pinned jpn_vert model for vertical writing.",
+                )
+            }
             val started = System.nanoTime()
             val run = input.acquireCpuBitmap().use { lease ->
                 cancellationSignal?.throwIfCanceled()
