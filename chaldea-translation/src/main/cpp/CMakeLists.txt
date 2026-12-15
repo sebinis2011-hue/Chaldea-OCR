@@ -4,6 +4,9 @@ project(chaldea_llama LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# Statically link llama.cpp/ggml into the single JNI library so Android only loads one project-owned .so.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 # Keep the native build lean for Android phones. CPU is the guaranteed backend;
 # GPU backends can be added later behind device-specific capability checks.
