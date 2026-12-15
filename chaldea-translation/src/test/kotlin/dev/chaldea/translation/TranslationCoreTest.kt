@@ -35,6 +35,17 @@ class TranslationCoreTest {
         assertTrue(result.errors.any { it.contains("Noble Phantasm") })
     }
 
+    @Test fun validationRequiresWholeAsciiTermsInsteadOfSubstrings() {
+        val result = TranslationValidator.validate("Master arrived.", "El Mastery llegó.", glossary)
+        assertFalse(result.valid)
+        assertTrue(result.errors.any { it.contains("Master") })
+    }
+
+    @Test fun validationAcceptsWholeAsciiTermsCaseInsensitively() {
+        val result = TranslationValidator.validate("Master arrived.", "El MASTER llegó.", glossary)
+        assertTrue(result.valid)
+    }
+
     @Test fun validationWarnsAboutRepeatedLines() {
         val result = TranslationValidator.validate("Hello.", "Hola.\nHola.", glossary)
         assertTrue(result.warnings.any { it.contains("repetida") })
