@@ -309,27 +309,55 @@ class MainActivity : Activity() {
                 if (!engine.isModelLoaded) engine.loadModel(modelPath, contextSize = 2048, threads = 3)
                 val selected = result.regions.filter { it.text.isNotBlank() }.take(MAX_TRANSLATION_REGIONS)
                 require(selected.isNotEmpty()) { "El OCR no produjo texto para traducir." }
-                val translated = selected.mapIndexed { index, region ->
+                val translated = mutableListOf<String>()
+                val translationStartedAt = System.currentTimeMillis()
+                postUi {
+                    status.text = "Traduciendo 0/${selected.size} regiones…"
+                    output.text = "ChaldeaTranslator · ejecución local llama.cpp\nModelo: ${modelPath.substringAfterLast('/')}\nProgreso: 0/${selected.size}\n\nPreparando traducción…"
+                }
+
+                selected.forEachIndexed { index, region ->
+                    val regionStartedAt = System.currentTimeMillis()
                     val prompt = TranslationPromptBuilder.build(
                         source = region.text, glossary = glossary,
                         contentType = TranslationContentType.DIALOGUE,
                         context = "Captura de Fate/Grand Order. Conserva nombres propios y terminología oficial.",
                     )
-                    val text = engine.generate(prompt, maxTokens = 180, temperature = 0f).trim()
+                    // Short lines should not consume the same generation budget as long dialogue.
+                    val tokenBudget = (region.text.length * 2 + 40).coerceIn(48, 120)
+                    val text = engine.generate(prompt, maxTokens = tokenBudget, temperature = 0f).trim()
                     val validation = TranslationValidator.validate(region.text, text, glossary)
-                    buildString {
+                    translated += buildString {
                         append(index + 1).append(". ").append(region.text)
-                        append("\n→ ").append(text.ifBlank { "(sin resultado)" })
+                        append("\n→ ").append(text.ifBlank { "(sin resultado del motor)" })
                         append("\nCaja: [").append(region.bounds.left).append(",").append(region.bounds.top)
                             .append(" - ").append(region.bounds.right).append(",").append(region.bounds.bottom).append("]")
+                        append("\nTiempo: ").append(System.currentTimeMillis() - regionStartedAt).append(" ms")
                         if (validation.errors.isNotEmpty()) append("\n⚠ Errores: ").append(validation.errors.joinToString("; "))
                         if (validation.warnings.isNotEmpty()) append("\nAvisos: ").append(validation.warnings.joinToString("; "))
                     }
+
+                    val partialReport = buildString {
+                        append("ChaldeaTranslator · ejecución local llama.cpp")
+                        append("\nModelo: ").append(modelPath.substringAfterLast('/'))
+                        append("\nProgreso: ").append(translated.size).append("/").append(selected.size)
+                        append("\nTiempo total: ").append(System.currentTimeMillis() - translationStartedAt).append(" ms")
+                        if (result.regions.count { it.text.isNotBlank() } > MAX_TRANSLATION_REGIONS) {
+                            append("\nLímite de esta versión: ").append(MAX_TRANSLATION_REGIONS).append(" regiones")
+                        }
+                        append("\n\n").append(translated.joinToString("\n\n"))
+                    }
+                    postUi {
+                        status.text = "Traduciendo ${translated.size}/${selected.size} regiones…"
+                        output.text = partialReport
+                    }
                 }
+
                 val report = buildString {
                     append("ChaldeaTranslator · ejecución local llama.cpp")
                     append("\nModelo: ").append(modelPath.substringAfterLast('/'))
                     append("\nRegiones traducidas: ").append(translated.size)
+                    append("\nTiempo total: ").append(System.currentTimeMillis() - translationStartedAt).append(" ms")
                     if (result.regions.count { it.text.isNotBlank() } > MAX_TRANSLATION_REGIONS) append(" (límite de esta versión: ").append(MAX_TRANSLATION_REGIONS).append(")")
                     append("\n\n").append(translated.joinToString("\n\n"))
                 }
