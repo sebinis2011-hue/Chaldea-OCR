@@ -56,4 +56,23 @@ class GameTextLayoutTest {
 
         assertEquals(GameTextKind.DIALOGUE, GameTextLayout.group(result).single().kind)
     }
+
+    @Test
+    fun doesNotClassifySingleLatinOrKanaCharactersAsNoise() {
+        val latin = TextRegion("I", TextBounds(100, 580, 115, 620))
+        val kana = TextRegion("あ", TextBounds(130, 580, 150, 620))
+        val result = OcrResult(1000, 700, listOf(latin, kana), "test")
+
+        val groups = GameTextLayout.group(result).associateBy { it.kind }
+
+        assertEquals(listOf(latin, kana), groups[GameTextKind.OTHER]?.regions)
+    }
+
+    @Test
+    fun doesNotClassifyACommonWordContainingTheKanjiForOriginAsALocation() {
+        val text = TextRegion("原因はまだ分からない", TextBounds(200, 250, 600, 290))
+        val result = OcrResult(1000, 700, listOf(text), "test")
+
+        assertEquals(GameTextKind.OTHER, GameTextLayout.group(result).single().kind)
+    }
 }
