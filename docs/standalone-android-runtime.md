@@ -17,10 +17,21 @@ Chaldea Android app:
 
 Translation becomes a direct in-process call. No localhost HTTP, API authentication, Uvicorn, shell script, or external terminal app is needed.
 
+## Current implementation status (15 December 2026)
+
+The standalone branch now contains:
+- A Kotlin translation library with Fate glossary parsing, four prompt profiles, and terminology/structure validation.
+- A JNI wrapper and CMake target that fetches llama.cpp at pinned revision 372ff2a63e79e7fce862e68c36e3a9d1a5557a83.
+- A CPU-only native GGUF load/generate/unload path, with a conservative 512–4096 context clamp and 1–4 thread clamp.
+- A private GGUF importer that accepts a Storage Access Framework Uri, checks the GGUF magic header, copies the model into app-private storage, and persists the selected path.
+- Android CI tasks that compile the translation module and its native library for arm64-v8a and x86_64.
+
+This is implementation groundwork, not yet a finished standalone app. The demo still has its legacy HTTP integration; the new runtime is not yet connected to the demo's OCR result flow or a finished model-management screen. No device benchmark or physical-phone runtime validation has been completed. Treat CI as the build gate, not as proof of real-device stability.
+
 ## Model handling
 
 - Import GGUF through Android Storage Access Framework (ACTION_OPEN_DOCUMENT).
-- Copy into app-private storage through a temporary file, validate size and GGUF metadata, then atomically rename.
+- Copy into app-private storage through a temporary file, check the GGUF magic header, then rename into place. Full metadata validation and crash-safe replacement remain follow-up work.
 - Persist selected model ID and private path across restarts.
 - Do not bundle the 2B GGUF in the APK: it is large and model licensing/distribution is separate.
 - Do not silently download a model. Offer explicit import and storage estimates.
@@ -72,10 +83,10 @@ Before the standalone path is called complete, CI and device testing must establ
 ## Migration strategy
 
 1. Add Kotlin translation core and regression tests while retaining the existing demo.
-2. Add pinned llama.cpp Android native module and CPU-only arm64 smoke test.
+2. Add pinned llama.cpp Android native module and CPU-only arm64 build gate. The first JNI load/generate/unload implementation is now present; its smoke test is still pending.
 3. Port prompt/glossary/validator behavior and run parity fixtures against Python.
 4. Replace demo HTTP client with in-process translator.
-5. Add GGUF import and persistent model management.
+5. Add GGUF import and persistent model selection. The storage/import foundation is now present; the user-facing model picker and lifecycle integration are still pending.
 6. Remove Termux setup from the Android user's path; retain it only as optional developer/legacy route.
 7. Add foreground/live-screen translation only after still-image inference is stable.
 
