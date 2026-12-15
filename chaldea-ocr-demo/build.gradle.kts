@@ -16,7 +16,6 @@ android {
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = false
         }
     }
 
@@ -26,9 +25,6 @@ android {
     }
 }
 
-kotlin {
-    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
-}
 
 dependencies {
     implementation(project(":chaldea-ocr-paddle"))
