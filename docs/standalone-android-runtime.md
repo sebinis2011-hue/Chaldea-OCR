@@ -26,7 +26,7 @@ The standalone branch now contains:
 - A private GGUF importer that accepts a Storage Access Framework Uri, checks the GGUF magic header, copies the model into app-private storage, and persists the selected path.
 - Android CI tasks that compile the translation module and its native library for arm64-v8a and x86_64.
 
-This is implementation groundwork, not yet a finished standalone app. The demo still has its legacy HTTP integration; the new runtime is not yet connected to the demo's OCR result flow or a finished model-management screen. No device benchmark or physical-phone runtime validation has been completed. Treat CI as the build gate, not as proof of real-device stability.
+This is implementation groundwork, not yet a finished standalone release. The demo screen now imports GGUF files and sends OCR regions directly to the in-process JNI engine; the old localhost HTTP client is no longer used by the screen. A polished model-management screen, full GGUF metadata validation, cancellation/background execution, and physical-phone runtime validation remain outstanding. Treat CI as the build gate, not as proof of real-device stability.
 
 ## Model handling
 
@@ -85,7 +85,7 @@ Before the standalone path is called complete, CI and device testing must establ
 1. Add Kotlin translation core and regression tests while retaining the existing demo.
 2. Add pinned llama.cpp Android native module and CPU-only arm64 build gate. The first JNI load/generate/unload implementation is now present; its smoke test is still pending.
 3. Port prompt/glossary/validator behavior and run parity fixtures against Python.
-4. Replace demo HTTP client with in-process translator.
+4. Replace the demo HTTP call with the in-process translator. The current demo screen now calls the JNI engine directly; the unused legacy HTTP client is being retired.
 5. Add GGUF import and persistent model selection. The storage/import foundation is now present; the user-facing model picker and lifecycle integration are still pending.
 6. Remove Termux setup from the Android user's path; retain it only as optional developer/legacy route.
 7. Add foreground/live-screen translation only after still-image inference is stable.
