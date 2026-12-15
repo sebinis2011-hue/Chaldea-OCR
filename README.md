@@ -1,26 +1,25 @@
 # Chaldea OCR
 
-**Offline-first OCR and local translation for Android games.**
+**OCR and local Spanish translation for Android games.**
 
-Chaldea OCR is evolving into a single Android application for Japanese/English game text recognition and Spanish translation. The experimental OCR pipeline currently uses PP-OCRv6 Small on-device and has a bridge to the separate ChaldeaTranslator runtime.
+Chaldea OCR combines on-device Japanese/English OCR with an in-process llama.cpp translator. The standalone branch is being built to remove Termux, Python, FastAPI, localhost HTTP, and the separately launched translation server from the Android user workflow.
 
-## Android standalone direction
+## Standalone Android runtime
 
-The active standalone effort is in [the standalone Android runtime plan](docs/standalone-android-runtime.md). The target is one APK that imports a GGUF model and runs translation in-process through llama.cpp Android native libraries. The final Android app should not require Termux, Python, FastAPI, a localhost server, or a separately started terminal process.
+The current standalone branch now has:
+- PP-OCRv6 Small recognition running on-device.
+- Kotlin translation prompts, Fate glossary parsing, and terminology/output validation.
+- An Android JNI runtime that loads and runs user-imported GGUF models through llama.cpp.
+- GGUF import through Android's document picker, with the selected model stored in app-private storage.
+- The demo screen wired to translate OCR regions locally without the old HTTP client or API-key dialog.
 
-**Important: this is a migration in progress, not yet delivered.** The current demo still calls the ChaldeaTranslator HTTP API at 127.0.0.1:8000 and therefore still needs the existing Termux runtime. Do not treat this planning branch as a working standalone APK.
+The model is not bundled in the APK. Import the Index-Translate 2B Q4_K_M GGUF model yourself. The first launch may need internet access to fetch the OCR model files; after they are present, OCR and translation inference run locally.
 
-## Current OCR and translation prototype
-
-- PP-OCRv6 Small recognizes Japanese text on-device.
-- The demo can send recognized text regions and coordinates to the local ChaldeaTranslator API.
-- Screenshots remain on-device.
-- The current HTTP integration requires the separate local translator runtime.
-- FGO screenshot accuracy, physical-device performance, and continuous overlay behavior remain under evaluation.
+**Validation status:** this is still a draft migration branch. Android CI is building the native runtime, and physical-device testing on the target Vivo phone has not yet been completed. Do not treat the branch as a release APK until CI passes and model import, inference, memory use, and translation quality are tested on a real device.
 
 ## Documentation
 
-- [Standalone Android runtime plan](docs/standalone-android-runtime.md)
+- [Standalone Android runtime plan and status](docs/standalone-android-runtime.md)
 - [ChaldeaTranslator integration](docs/chaldea-translator-integration.md)
 - [Architecture](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
