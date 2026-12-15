@@ -33,7 +33,9 @@ struct Engine {
 Engine * fromHandle(jlong handle) { return reinterpret_cast<Engine *>(handle); }
 std::once_flag backendInitFlag;
 
-jstring toJavaString(JNIEnv * env, const std::string & value);\n\nstruct JniCallback {
+jstring toJavaString(JNIEnv * env, const std::string & value);
+
+struct JniCallback {
     JNIEnv * env = nullptr;
     jobject listener = nullptr;
     jmethodID method = nullptr;
