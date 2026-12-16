@@ -78,14 +78,86 @@ jobs:
             :chaldea-translation:assembleDebug \
             :chaldea-translation:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-translation-native-build.log"
 
-      - name: Build Android demo checks and installable variants
+      - name: Build Android demo checks
         shell: bash
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --warning-mode=all \
-            :chaldea-ocr-demo:check \
-            :chaldea-ocr-demo:assembleDebug \
-            :chaldea-ocr-demo:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-demo-build.log"
+          LOG="$RUNNER_TEMP/chaldea-demo-check.log"
+          {
+            echo "=== TASK: :chaldea-ocr-demo:check ==="
+            date -u
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --info --warning-mode=all :chaldea-ocr-demo:check
+            status=$?
+            echo "=== EXIT: $status ==="
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            exit "$status"
+          } 2>&1 | tee "$LOG"
+
+      - name: Upload demo check diagnostics immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-demo-check-diagnostics-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/chaldea-demo-check.log
+
+      - name: Build Android demo Debug APK
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/chaldea-demo-debug.log"
+          {
+            echo "=== TASK: :chaldea-ocr-demo:assembleDebug ==="
+            date -u
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --info --warning-mode=all :chaldea-ocr-demo:assembleDebug
+            status=$?
+            echo "=== EXIT: $status ==="
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            exit "$status"
+          } 2>&1 | tee "$LOG"
+
+      - name: Upload demo Debug diagnostics immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-demo-debug-diagnostics-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/chaldea-demo-debug.log
+
+      - name: Build Android demo Release APK
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/chaldea-demo-release.log"
+          {
+            echo "=== TASK: :chaldea-ocr-demo:assembleRelease ==="
+            date -u
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --info --warning-mode=all :chaldea-ocr-demo:assembleRelease
+            status=$?
+            echo "=== EXIT: $status ==="
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            exit "$status"
+          } 2>&1 | tee "$LOG"
+
+      - name: Upload demo Release diagnostics immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-demo-release-diagnostics-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/chaldea-demo-release.log
 
       - name: Record runner resources after Gradle
         if: always()
@@ -95,20 +167,16 @@ jobs:
             echo "=== UTC ==="; date -u
             echo "=== MEMORY ==="; free -h
             echo "=== DISK ==="; df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
-            echo "=== GRADLE PROCESSES ==="; ps -eo pid,ppid,rss,etime,args | grep -E '[g]radle|[k]otlin|[c]make|[n]inja'
+            echo "=== GRADLE PROCESSES ==="; ps -eo pid,ppid,rss,etime,args | grep -E '[g]radle|[k]otlin|[c]make|[n]inja' || true
           } | tee "$RUNNER_TEMP/chaldea-runner-resources-after.txt"
 
-      - name: Upload Gradle build diagnostics
+      - name: Upload runner resource diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: chaldea-gradle-build-diagnostics-${{ github.run_attempt }}
+          name: chaldea-runner-resource-diagnostics-${{ github.run_attempt }}
           if-no-files-found: warn
           path: |
-            ${{ runner.temp }}/chaldea-ocr-build.log
-            ${{ runner.temp }}/chaldea-paddle-build.log
-            ${{ runner.temp }}/chaldea-translation-native-build.log
-            ${{ runner.temp }}/chaldea-demo-build.log
             ${{ runner.temp }}/chaldea-runner-resources.txt
             ${{ runner.temp }}/chaldea-runner-resources-after.txt
 
