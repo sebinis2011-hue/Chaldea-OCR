@@ -42,7 +42,35 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run checks and build debug/release libraries
-        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease :chaldea-ocr-paddle:check :chaldea-ocr-paddle:assembleDebug :chaldea-ocr-paddle:assembleRelease :chaldea-ocr-demo:check :chaldea-ocr-demo:assembleDebug :chaldea-translation:check :chaldea-translation:assembleDebug :chaldea-translation:assembleRelease :chaldea-ocr-demo:assembleRelease
+        shell: bash
+        run: |
+          set +e
+          ./gradlew --no-daemon --console=plain --stacktrace --warning-mode=all --continue --info \
+            :chaldea-ocr:check \
+            :chaldea-ocr:assembleDebug \
+            :chaldea-ocr:assembleRelease \
+            :chaldea-ocr-paddle:check \
+            :chaldea-ocr-paddle:assembleDebug \
+            :chaldea-ocr-paddle:assembleRelease \
+            :chaldea-ocr-demo:check \
+            :chaldea-ocr-demo:assembleDebug \
+            :chaldea-translation:check \
+            :chaldea-translation:assembleDebug \
+            :chaldea-translation:assembleRelease \
+            :chaldea-ocr-demo:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-gradle-build.log"
+          gradle_exit=${PIPESTATUS[0]}
+          printf '%s\\n' "$gradle_exit" > "$RUNNER_TEMP/chaldea-gradle-build.exit"
+          exit "$gradle_exit"
+
+      - name: Upload Gradle build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-gradle-build-diagnostics-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/chaldea-gradle-build.log
+            ${{ runner.temp }}/chaldea-gradle-build.exit
 
       - name: Verify official OpenCV native ELF alignment
         shell: bash
