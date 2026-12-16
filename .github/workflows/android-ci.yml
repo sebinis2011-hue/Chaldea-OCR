@@ -59,7 +59,7 @@ jobs:
             :chaldea-translation:assembleRelease \
             :chaldea-ocr-demo:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-gradle-build.log"
           gradle_exit=${PIPESTATUS[0]}
-          printf '%s\\n' "$gradle_exit" > "$RUNNER_TEMP/chaldea-gradle-build.exit"
+          printf '%s\n' "$gradle_exit" > "$RUNNER_TEMP/chaldea-gradle-build.exit"
           exit "$gradle_exit"
 
       - name: Upload Gradle build diagnostics
