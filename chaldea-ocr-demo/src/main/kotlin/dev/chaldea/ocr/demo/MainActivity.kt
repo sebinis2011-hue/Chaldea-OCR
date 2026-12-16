@@ -313,7 +313,7 @@ class MainActivity : Activity() {
                 val glossary = FateGlossary.fromAssets(assets)
                 val engine = localEngine ?: NativeLlamaEngine().also { localEngine = it }
                 val loadStartedAt = System.currentTimeMillis()
-                if (!engine.isModelLoaded) engine.loadModel(modelPath, contextSize = 2048, threads = 3) { percent ->
+                if (!engine.isModelLoaded) engine.loadModel(modelPath, contextSize = 2048, threads = DEFAULT_INFERENCE_THREADS) { percent ->
                     postUi { status.text = "Cargando GGUF local… $percent%" }
                 }
                 val loadMillis = System.currentTimeMillis() - loadStartedAt
@@ -428,6 +428,9 @@ class MainActivity : Activity() {
     companion object {
         private const val PICK_IMAGE = 42
         private const val PICK_MODEL = 43
+        // The Vivo SM4450 has two Cortex-A78 performance cores; avoid
+        // spreading this small local model across additional efficiency cores.
+        private const val DEFAULT_INFERENCE_THREADS = 2
         private const val MAX_TRANSLATION_REGIONS = 32
         private const val MAX_BATCH_OUTPUT_TOKENS = 256
         private const val MAX_DECODE_DIMENSION = 4096
