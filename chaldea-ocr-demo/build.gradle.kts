@@ -10,6 +10,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        // The first installable build targets the ARM64 Android device.
+        // This avoids packaging a duplicate x86_64 native runtime.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // CI/device-test artifact only: use the debug certificate, not a release key.
