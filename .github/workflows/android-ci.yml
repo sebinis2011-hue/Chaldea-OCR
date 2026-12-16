@@ -132,6 +132,20 @@ jobs:
           path: |
             ${{ runner.temp }}/chaldea-demo-debug.log
 
+      - name: Reclaim demo build space before Release
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Debug APK build and checks have already passed. Release is the distributable CI variant."
+          echo "Removing only the demo module's intermediate build tree before rebuilding Release."
+          du -sh chaldea-ocr-demo/build 2>/dev/null || true
+          rm -rf chaldea-ocr-demo/build
+          echo "=== DISK AFTER DEMO CLEANUP ==="
+          df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+          echo "=== LARGEST WORKSPACE BUILD TREES ==="
+          du -x -h -d 2 . 2>/dev/null | sort -h | tail -25 || true
+
       - name: Build Android demo Release APK
         shell: bash
         run: |
