@@ -41,26 +41,62 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run checks and build debug/release libraries
+      - name: Record runner resources before Gradle
         shell: bash
         run: |
-          set +e
-          ./gradlew --no-daemon --console=plain --stacktrace --warning-mode=all --continue --info \
+          {
+            echo "=== UTC ==="; date -u
+            echo "=== MEMORY ==="; free -h
+            echo "=== DISK ==="; df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            echo "=== CPU ==="; nproc
+          } | tee "$RUNNER_TEMP/chaldea-runner-resources.txt"
+
+      - name: Build OCR core checks and variants
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --warning-mode=all \
             :chaldea-ocr:check \
             :chaldea-ocr:assembleDebug \
-            :chaldea-ocr:assembleRelease \
+            :chaldea-ocr:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-ocr-build.log"
+
+      - name: Build PaddleOCR checks and variants
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --warning-mode=all \
             :chaldea-ocr-paddle:check \
             :chaldea-ocr-paddle:assembleDebug \
-            :chaldea-ocr-paddle:assembleRelease \
-            :chaldea-ocr-demo:check \
-            :chaldea-ocr-demo:assembleDebug \
+            :chaldea-ocr-paddle:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-paddle-build.log"
+
+      - name: Build local translation JNI checks and variants
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --warning-mode=all \
             :chaldea-translation:check \
             :chaldea-translation:assembleDebug \
-            :chaldea-translation:assembleRelease \
-            :chaldea-ocr-demo:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-gradle-build.log"
-          gradle_exit=${PIPESTATUS[0]}
-          printf '%s\n' "$gradle_exit" > "$RUNNER_TEMP/chaldea-gradle-build.exit"
-          exit "$gradle_exit"
+            :chaldea-translation:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-translation-native-build.log"
+
+      - name: Build Android demo checks and installable variants
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --warning-mode=all \
+            :chaldea-ocr-demo:check \
+            :chaldea-ocr-demo:assembleDebug \
+            :chaldea-ocr-demo:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-demo-build.log"
+
+      - name: Record runner resources after Gradle
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "=== UTC ==="; date -u
+            echo "=== MEMORY ==="; free -h
+            echo "=== DISK ==="; df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            echo "=== GRADLE PROCESSES ==="; ps -eo pid,ppid,rss,etime,args | grep -E '[g]radle|[k]otlin|[c]make|[n]inja'
+          } | tee "$RUNNER_TEMP/chaldea-runner-resources-after.txt"
 
       - name: Upload Gradle build diagnostics
         if: always()
@@ -69,8 +105,12 @@ jobs:
           name: chaldea-gradle-build-diagnostics-${{ github.run_attempt }}
           if-no-files-found: warn
           path: |
-            ${{ runner.temp }}/chaldea-gradle-build.log
-            ${{ runner.temp }}/chaldea-gradle-build.exit
+            ${{ runner.temp }}/chaldea-ocr-build.log
+            ${{ runner.temp }}/chaldea-paddle-build.log
+            ${{ runner.temp }}/chaldea-translation-native-build.log
+            ${{ runner.temp }}/chaldea-demo-build.log
+            ${{ runner.temp }}/chaldea-runner-resources.txt
+            ${{ runner.temp }}/chaldea-runner-resources-after.txt
 
       - name: Verify official OpenCV native ELF alignment
         shell: bash
