@@ -17,8 +17,9 @@ import org.opencv.android.OpenCVLoader
 
 /**
  * Optional PP-OCRv6 Android adapter. Run recognize() off the main thread.
- * An in-flight ONNX Runtime call cannot be forcibly interrupted; cancellation
- * is checked between preprocessing, ONNX inference, postprocessing, and crop batches.
+ * The multilingual recognition dictionary is shared by Japanese and English;
+ * languageTags are accepted as caller hints, but the model does not classify
+ * the language of each returned region.
  */
 class PaddleOcrEngine(
     modelFiles: PaddleModelFiles,
@@ -31,7 +32,6 @@ class PaddleOcrEngine(
     init {
         try {
             modelFiles.validate()
-            // initLocal() loads the native library bundled in the official OpenCV Maven AAR.
             check(OpenCVLoader.initLocal()) { "OpenCV native runtime failed to initialize." }
             engine = OCREngine(
                 modelFiles.directory,
@@ -53,13 +53,10 @@ class PaddleOcrEngine(
         try {
             cancellationSignal?.throwIfCanceled()
             input.requireUsable()
-            if (options.languageTags.size > 1) {
-                throw OcrException(OcrErrorCode.INVALID_INPUT, "Use one language hint per recognition call.")
-            }
             if (options.writingDirection == dev.chaldea.ocr.OcrWritingDirection.VERTICAL) {
                 throw OcrException(
                     OcrErrorCode.INVALID_INPUT,
-                    "PP-OCRv6 Small in this adapter has no Japanese vertical-text orientation model. " +
+                    "PP-OCRv6 Small in this adapter has no validated Japanese vertical-text reading-order pipeline. " +
                         "Use the Tesseract adapter with the pinned jpn_vert model for vertical writing.",
                 )
             }
@@ -82,8 +79,6 @@ class PaddleOcrEngine(
                     text = item.text,
                     bounds = TextBounds(left, top, right, bottom),
                     confidence = item.confidence.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
-                    // PP-OCRv6 Small uses one multilingual dictionary; a caller hint
-                    // does not prove which language this particular region contains.
                     languageTag = null,
                 )
             }.toList()

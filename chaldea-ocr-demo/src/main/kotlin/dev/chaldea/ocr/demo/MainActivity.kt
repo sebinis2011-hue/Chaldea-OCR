@@ -1,7 +1,6 @@
 package dev.chaldea.ocr.demo
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,15 +8,19 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.text.InputType
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.chaldea.ocr.OcrInput
 import dev.chaldea.ocr.OcrOptions
 import dev.chaldea.ocr.OcrResult
 import dev.chaldea.ocr.OcrWritingDirection
+import dev.chaldea.translation.GgufModelStore
+import dev.chaldea.translation.NativeLlamaEngine
+import dev.chaldea.translation.FateGlossary
+import dev.chaldea.translation.TranslationContentType
+import dev.chaldea.translation.TranslationPromptBuilder
+import dev.chaldea.translation.TranslationValidator
 import dev.chaldea.ocr.paddle.PaddleModelFiles
 import dev.chaldea.ocr.paddle.PaddleOcrEngine
 import java.io.File
@@ -32,9 +35,12 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var chooseButton: Button
-    private lateinit var configureTranslatorButton: Button
+    private lateinit var importModelButton: Button
     private lateinit var translateButton: Button
     private var lastOcrResult: OcrResult? = null
+    private val modelStore by lazy { GgufModelStore(this) }
+    private var localEngine: NativeLlamaEngine? = null
+    @Volatile private var selectedModelPath: String? = null
     @Volatile private var modelsReady = false
     @Volatile private var destroyed = false
     // Accessed only on the single worker thread, including the queued close in onDestroy().
@@ -53,7 +59,7 @@ class MainActivity : Activity() {
             textSize = 22f
         }
         status = TextView(this).apply {
-            text = "Preparando modelos japoneses…"
+            text = "Preparando modelos de japonés e inglés…"
             textSize = 15f
             setPadding(0, 16, 0, 16)
         }
@@ -68,9 +74,9 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
             setPadding(0, 16, 0, 16)
         }
-        configureTranslatorButton = Button(this).apply {
-            text = "Configurar ChaldeaTranslator"
-            setOnClickListener { configureTranslator() }
+        importModelButton = Button(this).apply {
+            text = "Importar modelo GGUF"
+            setOnClickListener { openModelPicker() }
         }
         translateButton = Button(this).apply {
             text = "Traducir texto reconocido"
@@ -80,7 +86,7 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(status)
         root.addView(chooseButton)
-        root.addView(configureTranslatorButton)
+        root.addView(importModelButton)
         root.addView(translateButton)
         val scroll = ScrollView(this)
         scroll.addView(output)
@@ -90,6 +96,12 @@ class MainActivity : Activity() {
         )
         setContentView(root)
 
+        selectedModelPath = modelStore.selectedModelPath()
+        status.text = if (selectedModelPath == null) {
+            "Importa un modelo GGUF para habilitar la traducción local."
+        } else {
+            "Modelo GGUF guardado. Se cargará cuando traduzcas."
+        }
         prepareModels()
     }
 
@@ -183,6 +195,10 @@ class MainActivity : Activity() {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun openModelPicker() {
+        startActivityForResult(modelStore.createOpenDocumentIntent(), PICK_MODEL)
+    }
+
     private fun openImagePicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -194,23 +210,47 @@ class MainActivity : Activity() {
     @Deprecated("Uses the simple Activity result callback for broad Android compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != PICK_IMAGE || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == PICK_MODEL) {
+            status.text = "Importando modelo GGUF al almacenamiento privado…"
+            importModelButton.isEnabled = false
+            worker.execute {
+                try {
+                    val model = modelStore.importFrom(uri)
+                    selectedModelPath = model.path
+                    postUi {
+                        status.text = "Modelo importado: " + model.name + " (" + (model.sizeBytes / (1024 * 1024)) + " MiB). Se cargará al traducir."
+                        importModelButton.isEnabled = true
+                        translateButton.isEnabled = lastOcrResult != null
+                    }
+                } catch (error: Exception) {
+                    postUi {
+                        status.text = "Error al importar GGUF: " + (error.message ?: error.javaClass.simpleName)
+                        importModelButton.isEnabled = true
+                    }
+                }
+            }
+            return
+        }
+        if (requestCode != PICK_IMAGE) return
         if (!modelsReady || destroyed) return
         chooseButton.isEnabled = false
-        status.text = "Reconociendo texto japonés…"
+        status.text = "Reconociendo texto japonés e inglés…"
         worker.execute {
             var bitmap: Bitmap? = null
             try {
                 val image = decodeBitmap(uri)
                 bitmap = image
+                // Do not keep the 2B GGUF resident while ONNX Runtime performs OCR.
+                localEngine?.unloadModel()
                 val engine = paddleEngine ?: PaddleOcrEngine(PaddleModelFiles(modelRoot)).also {
                     paddleEngine = it
                 }
                 val result = engine.recognize(
                     OcrInput(image),
                     OcrOptions(
-                        languageTags = listOf("ja"),
+                        languageTags = listOf("ja", "en"),
                         maxRegions = 256,
                         writingDirection = OcrWritingDirection.HORIZONTAL,
                     ),
@@ -241,7 +281,7 @@ class MainActivity : Activity() {
                     status.text = "Reconocimiento terminado."
                     output.text = report
                     chooseButton.isEnabled = true
-                    translateButton.isEnabled = translatorApiKey().isNotBlank()
+                    translateButton.isEnabled = selectedModelPath != null
                 }
             } catch (error: Exception) {
                 postUi {
@@ -255,70 +295,111 @@ class MainActivity : Activity() {
     }
 
 
-    private fun translatorApiKey(): String =
-        getSharedPreferences("chaldea_translator", MODE_PRIVATE).getString("api_key", "").orEmpty()
-
-    private fun configureTranslator() {
-        val input = EditText(this).apply {
-            hint = "Clave X-API-Key de Termux"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(translatorApiKey())
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Conectar ChaldeaTranslator")
-            .setMessage(
-                "Inicia ChaldeaTranslator en Termux (API local en 127.0.0.1:8000) " +
-                    "y pega aquí la clave guardada en ~/.config/chaldeatranslator/api.key. " +
-                    "La clave se guarda solo en las preferencias privadas de esta app."
-            )
-            .setView(input)
-            .setNegativeButton("Cancelar", null)
-            .setNeutralButton("Borrar clave") { _, _ ->
-                getSharedPreferences("chaldea_translator", MODE_PRIVATE).edit().remove("api_key").apply()
-                translateButton.isEnabled = false
-            }
-            .setPositiveButton("Guardar") { _, _ ->
-                val key = input.text.toString().trim()
-                getSharedPreferences("chaldea_translator", MODE_PRIVATE)
-                    .edit().putString("api_key", key).apply()
-                translateButton.isEnabled = key.isNotBlank() && lastOcrResult != null
-                status.text = if (key.isBlank()) "Clave borrada." else "ChaldeaTranslator configurado."
-            }
-            .show()
-    }
-
     private fun translateLastResult() {
-        val result = lastOcrResult ?: run {
-            status.text = "Primero reconoce una captura."
-            return
-        }
-        val key = translatorApiKey()
-        if (key.isBlank()) {
-            configureTranslator()
-            return
+        val result = lastOcrResult ?: run { status.text = "Primero reconoce una captura."; return }
+        val modelPath = selectedModelPath ?: modelStore.selectedModelPath() ?: run {
+            status.text = "Primero importa un modelo GGUF."; return
         }
         translateButton.isEnabled = false
-        status.text = "Traduciendo regiones con ChaldeaTranslator local…"
+        importModelButton.isEnabled = false
+        chooseButton.isEnabled = false
+        status.text = "Cargando motor local y traduciendo regiones…"
         worker.execute {
             try {
-                val translated = ChaldeaTranslatorClient().translate(result, key)
+                // OCR output is already copied into OcrResult. Release ONNX/OpenCV
+                // sessions before loading the 2B GGUF to avoid overlapping memory peaks.
+                paddleEngine?.close()
+                paddleEngine = null
+                val glossary = FateGlossary.fromAssets(assets)
+                val engine = localEngine ?: NativeLlamaEngine().also { localEngine = it }
+                val loadStartedAt = System.currentTimeMillis()
+                if (!engine.isModelLoaded) engine.loadModel(modelPath, contextSize = 2048, threads = DEFAULT_INFERENCE_THREADS) { percent ->
+                    postUi { status.text = "Cargando GGUF local… $percent%" }
+                }
+                val loadMillis = System.currentTimeMillis() - loadStartedAt
+                val selected = result.regions.filter { it.text.isNotBlank() }.take(MAX_TRANSLATION_REGIONS)
+                require(selected.isNotEmpty()) { "El OCR no produjo texto para traducir." }
+
+                // Translate the screenshot as one dialogue block. The previous
+                // implementation repeated the long instruction/glossary prompt
+                // for every OCR region, multiplying prompt-prefill latency.
+                val numberedSource = selected.mapIndexed { index, region ->
+                    "${index + 1}. ${region.text}"
+                }.joinToString("\n")
+                val prompt = TranslationPromptBuilder.buildForIndexTranslate(
+                    source = numberedSource,
+                    glossary = glossary,
+                    contentType = TranslationContentType.DIALOGUE,
+                )
+                val sourceCharacters = numberedSource.codePointCount(0, numberedSource.length)
+                val tokenBudget = (sourceCharacters * 1.2 + selected.size * 10 + 32)
+                    .toInt().coerceIn(96, MAX_BATCH_OUTPUT_TOKENS)
                 postUi {
-                    status.text = "Traducción terminada."
-                    output.text = translated
+                    status.text = "Modelo listo (${loadMillis} ms). Traduciendo ${selected.size} líneas en un solo bloque…"
+                    output.text = "Motor local preparado.\nCarga del modelo: ${loadMillis} ms\nLíneas: ${selected.size}\nGenerando traducción…"
+                }
+                val generationStartedAt = System.currentTimeMillis()
+                val translated = engine.generate(
+                    prompt,
+                    maxTokens = tokenBudget,
+                    temperature = 0f,
+                    onProgress = { phase, completed, total ->
+                        postUi {
+                            if (phase == "prefill") {
+                                status.text = "Procesando contexto local… $completed/$total tokens"
+                                output.text = "Preparando el contexto del modelo…\n$completed de $total tokens procesados."
+                            } else {
+                                status.text = "Generando traducción… $completed/$total tokens"
+                            }
+                        }
+                    },
+                    onPartialText = { partial ->
+                        postUi {
+                            status.text = "Traduciendo…"
+                            output.text = "Traducción en curso:\n" + partial
+                        }
+                    },
+                ).trim()
+                val generationMillis = System.currentTimeMillis() - generationStartedAt
+                require(translated.isNotBlank()) {
+                    "El motor local terminó sin devolver texto. Revisa el modelo GGUF y el registro nativo."
+                }
+                val validation = TranslationValidator.validate(numberedSource, translated, glossary)
+                val report = buildString {
+                    append("ChaldeaTranslator · ejecución local llama.cpp")
+                    append("\nModelo: ").append(modelPath.substringAfterLast('/'))
+                    append("\nLíneas de origen: ").append(selected.size)
+                    append("\nCarga del modelo: ").append(loadMillis).append(" ms")
+                    append("\nGeneración: ").append(generationMillis).append(" ms")
+                    append("\nTokens máximos: ").append(tokenBudget)
+                    append("\n\nTraducción:\n").append(translated)
+                    append("\n\nRegiones OCR:")
+                    selected.forEachIndexed { index, region ->
+                        append("\n").append(index + 1).append(". [")
+                            .append(region.bounds.left).append(",").append(region.bounds.top)
+                            .append(" - ").append(region.bounds.right).append(",").append(region.bounds.bottom)
+                            .append("] ").append(region.text)
+                    }
+                    if (validation.errors.isNotEmpty()) append("\n\n⚠ Errores: ").append(validation.errors.joinToString("; "))
+                    if (validation.warnings.isNotEmpty()) append("\nAvisos: ").append(validation.warnings.joinToString("; "))
+                }
+                postUi {
+                    status.text = "Traducción local terminada."
+                    output.text = report
                     translateButton.isEnabled = true
+                    importModelButton.isEnabled = true
                     chooseButton.isEnabled = true
                 }
             } catch (error: Exception) {
                 postUi {
-                    status.text = "Error de traducción: " +
-                        (error.message ?: error.javaClass.simpleName)
+                    status.text = "Error de traducción local: " + (error.message ?: error.javaClass.simpleName)
                     translateButton.isEnabled = true
+                    importModelButton.isEnabled = true
                     chooseButton.isEnabled = true
                 }
             }
         }
     }
-
     private fun decodeBitmap(uri: Uri): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         val boundsStream = contentResolver.openInputStream(uri) ?: error("No se pudo abrir la imagen.")
@@ -352,6 +433,8 @@ class MainActivity : Activity() {
         worker.execute {
             paddleEngine?.close()
             paddleEngine = null
+            localEngine?.close()
+            localEngine = null
         }
         worker.shutdown()
         super.onDestroy()
@@ -359,6 +442,12 @@ class MainActivity : Activity() {
 
     companion object {
         private const val PICK_IMAGE = 42
+        private const val PICK_MODEL = 43
+        // The Vivo SM4450 has two Cortex-A78 performance cores; avoid
+        // spreading this small local model across additional efficiency cores.
+        private const val DEFAULT_INFERENCE_THREADS = 2
+        private const val MAX_TRANSLATION_REGIONS = 32
+        private const val MAX_BATCH_OUTPUT_TOKENS = 256
         private const val MAX_DECODE_DIMENSION = 4096
     }
 }

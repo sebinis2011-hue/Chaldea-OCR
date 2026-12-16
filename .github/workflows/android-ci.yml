@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/standalone-android-runtime]
   pull_request:
     branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
   workflow_dispatch:
@@ -34,13 +34,165 @@ jobs:
           packages: platform-tools
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: |
+          yes | sdkmanager --licenses
+          yes | sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run checks and build debug/release libraries
-        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease :chaldea-ocr-paddle:check :chaldea-ocr-paddle:assembleDebug :chaldea-ocr-paddle:assembleRelease :chaldea-ocr-demo:check :chaldea-ocr-demo:assembleDebug
+      - name: Record runner resources before Gradle
+        shell: bash
+        run: |
+          {
+            echo "=== UTC ==="; date -u
+            echo "=== MEMORY ==="; free -h
+            echo "=== DISK ==="; df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            echo "=== CPU ==="; nproc
+          } | tee "$RUNNER_TEMP/chaldea-runner-resources.txt"
+
+      - name: Build OCR core checks and variants
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --warning-mode=all \
+            :chaldea-ocr:check \
+            :chaldea-ocr:assembleDebug \
+            :chaldea-ocr:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-ocr-build.log"
+
+      - name: Build PaddleOCR checks and variants
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --warning-mode=all \
+            :chaldea-ocr-paddle:check \
+            :chaldea-ocr-paddle:assembleDebug \
+            :chaldea-ocr-paddle:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-paddle-build.log"
+
+      - name: Build local translation JNI checks and variants
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --warning-mode=all \
+            :chaldea-translation:check \
+            :chaldea-translation:assembleDebug \
+            :chaldea-translation:assembleRelease 2>&1 | tee "$RUNNER_TEMP/chaldea-translation-native-build.log"
+
+      - name: Build Android demo checks
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/chaldea-demo-check.log"
+          {
+            echo "=== TASK: :chaldea-ocr-demo:check ==="
+            date -u
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --info --warning-mode=all :chaldea-ocr-demo:check
+            status=$?
+            echo "=== EXIT: $status ==="
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            exit "$status"
+          } 2>&1 | tee "$LOG"
+
+      - name: Upload demo check diagnostics immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-demo-check-diagnostics-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/chaldea-demo-check.log
+
+      - name: Build Android demo Debug APK
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/chaldea-demo-debug.log"
+          {
+            echo "=== TASK: :chaldea-ocr-demo:assembleDebug ==="
+            date -u
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --info --warning-mode=all :chaldea-ocr-demo:assembleDebug
+            status=$?
+            echo "=== EXIT: $status ==="
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            exit "$status"
+          } 2>&1 | tee "$LOG"
+
+      - name: Upload demo Debug diagnostics immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-demo-debug-diagnostics-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/chaldea-demo-debug.log
+
+      - name: Reclaim demo build space before Release
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Debug APK build and checks have already passed. Release is the distributable CI variant."
+          echo "Removing only the demo module's intermediate build tree before rebuilding Release."
+          du -sh chaldea-ocr-demo/build 2>/dev/null || true
+          rm -rf chaldea-ocr-demo/build
+          echo "=== DISK AFTER DEMO CLEANUP ==="
+          df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+          echo "=== LARGEST WORKSPACE BUILD TREES ==="
+          du -x -h -d 2 . 2>/dev/null | sort -h | tail -25 || true
+
+      - name: Build Android demo Release APK
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/chaldea-demo-release.log"
+          {
+            echo "=== TASK: :chaldea-ocr-demo:assembleRelease ==="
+            date -u
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace --info --warning-mode=all :chaldea-ocr-demo:assembleRelease
+            status=$?
+            echo "=== EXIT: $status ==="
+            free -h
+            df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            exit "$status"
+          } 2>&1 | tee "$LOG"
+
+      - name: Upload demo Release diagnostics immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-demo-release-diagnostics-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/chaldea-demo-release.log
+
+      - name: Record runner resources after Gradle
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "=== UTC ==="; date -u
+            echo "=== MEMORY ==="; free -h
+            echo "=== DISK ==="; df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            echo "=== GRADLE PROCESSES ==="; ps -eo pid,ppid,rss,etime,args | grep -E '[g]radle|[k]otlin|[c]make|[n]inja' || true
+          } | tee "$RUNNER_TEMP/chaldea-runner-resources-after.txt"
+
+      - name: Upload runner resource diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-runner-resource-diagnostics-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/chaldea-runner-resources.txt
+            ${{ runner.temp }}/chaldea-runner-resources-after.txt
 
       - name: Verify official OpenCV native ELF alignment
         shell: bash
@@ -48,9 +200,7 @@ jobs:
           python3 - <<'PY'
           import glob
           import os
-          import re
           import subprocess
-          import tempfile
           import zipfile
 
           candidates = glob.glob(os.path.expanduser(
@@ -60,75 +210,124 @@ jobs:
               raise SystemExit(f"Expected exactly one OpenCV 5.1.0 AAR, found: {candidates}")
 
           required_abis = {"arm64-v8a", "x86_64"}
-          with tempfile.TemporaryDirectory() as tmp:
-              with zipfile.ZipFile(candidates[0]) as aar:
-                  native_entries = [
-                      name for name in aar.namelist()
-                      if name.startswith("jni/") and name.endswith(".so")
-                  ]
-                  present_abis = {name.split("/")[1] for name in native_entries}
-                  missing = required_abis - present_abis
-                  if missing:
-                      raise SystemExit(f"OpenCV AAR is missing required ABIs: {sorted(missing)}")
-                  aar.extractall(tmp)
 
-              checked = 0
-              for abi in sorted(required_abis):
-                  for root, _, files in os.walk(os.path.join(tmp, "jni", abi)):
-                      for filename in files:
-                          if not filename.endswith(".so"):
-                              continue
-                          path = os.path.join(root, filename)
-                          output = subprocess.check_output(
-                              ["readelf", "-lW", path], text=True
-                          )
-                          alignments = []
-                          for line in output.splitlines():
-                              fields = line.split()
-                              if fields and fields[0] == "LOAD":
-                                  alignments.append(int(fields[-1], 16))
-                          if not alignments:
-                              raise SystemExit(f"No PT_LOAD segments found in {path}")
-                          if min(alignments) < 0x4000:
-                              raise SystemExit(
-                                  f"16 KB page alignment check failed: {abi}/{filename}: "
-                                  f"{[hex(value) for value in alignments]}"
-                              )
-                          print(f"PASS {abi}/{filename}: LOAD alignments "
-                                f"{[hex(value) for value in alignments]}")
-                          checked += 1
-              if checked == 0:
-                  raise SystemExit("No OpenCV native libraries were inspected")
+          def inspect_entry(archive, entry, label):
+              # memfd keeps the temporary ELF in memory instead of exhausting
+              # the runner's nearly-full workspace filesystem.
+              fd = os.memfd_create("chaldea-elf")
+              try:
+                  with archive.open(entry) as source:
+                      while True:
+                          chunk = source.read(1024 * 1024)
+                          if not chunk:
+                              break
+                          view = memoryview(chunk)
+                          while view:
+                              written = os.write(fd, view)
+                              view = view[written:]
+                  os.lseek(fd, 0, os.SEEK_SET)
+                  output = subprocess.check_output(
+                      ["readelf", "-lW", f"/proc/self/fd/{fd}"],
+                      text=True,
+                      pass_fds=(fd,)
+                  )
+              finally:
+                  os.close(fd)
+
+              alignments = [
+                  int(fields[-1], 16)
+                  for line in output.splitlines()
+                  if (fields := line.split()) and fields[0] == "LOAD"
+              ]
+              if not alignments:
+                  raise SystemExit(f"No PT_LOAD segments found in {label}")
+              if min(alignments) < 0x4000:
+                  raise SystemExit(
+                      f"16 KB page alignment check failed: {label}: "
+                      f"{[hex(value) for value in alignments]}"
+                  )
+              print(f"PASS {label}: LOAD alignments {[hex(value) for value in alignments]}")
+
+          checked = 0
+          with zipfile.ZipFile(candidates[0]) as aar:
+              native_entries = [
+                  info for info in aar.infolist()
+                  if info.filename.startswith("jni/") and info.filename.endswith(".so")
+              ]
+              present_abis = {info.filename.split("/")[1] for info in native_entries}
+              missing = required_abis - present_abis
+              if missing:
+                  raise SystemExit(f"OpenCV AAR is missing required ABIs: {sorted(missing)}")
+              for info in native_entries:
+                  abi = info.filename.split("/")[1]
+                  if abi in required_abis:
+                      inspect_entry(aar, info, info.filename)
+                      checked += 1
+          if checked == 0:
+              raise SystemExit("No OpenCV native libraries were inspected")
           PY
 
       - name: Verify all native libraries in the demo APK are 16 KB aligned
         shell: bash
         run: |
           set -euo pipefail
-          APK="chaldea-ocr-demo/build/outputs/apk/debug/chaldea-ocr-demo-debug.apk"
-          OUT="$RUNNER_TEMP/chaldea-ocr-apk-native"
-          mkdir -p "$OUT"
-          unzip -q "$APK" 'lib/arm64-v8a/*.so' -d "$OUT"
-          shopt -s nullglob
-          LIBS=("$OUT"/lib/arm64-v8a/*.so)
-          test "${#LIBS[@]}" -gt 0
-          for LIB in "${LIBS[@]}"; do
-            readelf -lW "$LIB" > "$RUNNER_TEMP/readelf.txt"
-            python3 - "$LIB" "$RUNNER_TEMP/readelf.txt" <<'PY'
-          import pathlib, sys
-          lib = pathlib.Path(sys.argv[1])
-          lines = pathlib.Path(sys.argv[2]).read_text().splitlines()
-          loads = [int(line.split()[-1], 16) for line in lines if line.strip().startswith("LOAD")]
-          if not loads or any(value < 16384 for value in loads):
-              print(f"UNALIGNED: {lib.name}: {loads}")
-              raise SystemExit(1)
-          print(f"ALIGNED: {lib.name}: {loads}")
+          APK="chaldea-ocr-demo/build/outputs/apk/release/chaldea-ocr-demo-release.apk"
+          python3 - "$APK" <<'PY'
+          import os
+          import subprocess
+          import sys
+          import zipfile
+
+          apk_path = sys.argv[1]
+          checked = 0
+
+          with zipfile.ZipFile(apk_path) as apk:
+              native_entries = [
+                  info for info in apk.infolist()
+                  if info.filename.startswith("lib/arm64-v8a/") and info.filename.endswith(".so")
+              ]
+              if not native_entries:
+                  raise SystemExit("No arm64-v8a native libraries found in demo APK")
+
+              for info in native_entries:
+                  fd = os.memfd_create("chaldea-apk-elf")
+                  try:
+                      with apk.open(info) as source:
+                          while True:
+                              chunk = source.read(1024 * 1024)
+                              if not chunk:
+                                  break
+                              view = memoryview(chunk)
+                              while view:
+                                  written = os.write(fd, view)
+                                  view = view[written:]
+                      os.lseek(fd, 0, os.SEEK_SET)
+                      output = subprocess.check_output(
+                          ["readelf", "-lW", f"/proc/self/fd/{fd}"],
+                          text=True,
+                          pass_fds=(fd,)
+                      )
+                  finally:
+                      os.close(fd)
+
+                  loads = [
+                      int(fields[-1], 16)
+                      for line in output.splitlines()
+                      if (fields := line.split()) and fields[0] == "LOAD"
+                  ]
+                  if not loads or any(value < 0x4000 for value in loads):
+                      print(f"UNALIGNED: {info.filename}: {loads}")
+                      raise SystemExit(1)
+                  print(f"ALIGNED: {info.filename}: {[hex(value) for value in loads]}")
+                  checked += 1
+
+          print(f"Validated {checked} arm64-v8a native libraries without extracting them to disk.")
           PY
-          done
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$APK"
           echo "All demo APK native libraries and APK entries pass 16 KB alignment checks."
 
       - name: Enable KVM group permissions
+        if: github.event_name == 'workflow_dispatch'
         run: |
           if [ -e /dev/kvm ]; then
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -142,6 +341,7 @@ jobs:
           fi
 
       - name: Download and verify Tesseract smoke-test models
+        if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p chaldea-ocr/src/androidTest/assets/tessdata
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata" -o chaldea-ocr/src/androidTest/assets/tessdata/eng.traineddata
@@ -152,6 +352,7 @@ jobs:
           echo "bf1e2640954691797e2dc14f38533e601b59ee37958698ae0f0b81dc6f09c71b  chaldea-ocr/src/androidTest/assets/tessdata/jpn_vert.traineddata" | sha256sum --check
 
       - name: Stage real FGO JP screenshot fixture for instrumentation
+        if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p chaldea-ocr/src/androidTest/assets/fixtures
           mkdir -p chaldea-ocr-paddle/src/androidTest/assets/fixtures
@@ -165,6 +366,7 @@ jobs:
           test -s chaldea-ocr-paddle/src/androidTest/assets/fixtures/fgo-jp-terminal.json
 
       - name: Download and verify official PP-OCRv6-small models
+        if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p chaldea-ocr-paddle/src/androidTest/assets/models/det
           mkdir -p chaldea-ocr-paddle/src/androidTest/assets/models/rec
@@ -179,23 +381,23 @@ jobs:
         if: success()
         run: |
           mkdir -p dist
-          cp chaldea-ocr-demo/build/outputs/apk/debug/chaldea-ocr-demo-debug.apk dist/
-          cp chaldea-ocr-paddle/build/outputs/aar/chaldea-ocr-paddle-debug.aar dist/
-          cp chaldea-ocr/build/outputs/aar/chaldea-ocr-debug.aar dist/
+          mv chaldea-ocr-demo/build/outputs/apk/release/chaldea-ocr-demo-release.apk dist/
+          mv chaldea-ocr-paddle/build/outputs/aar/chaldea-ocr-paddle-debug.aar dist/
+          mv chaldea-ocr/build/outputs/aar/chaldea-ocr-debug.aar dist/
           (cd dist && sha256sum *.apk *.aar > SHA256SUMS.txt)
 
       - name: Upload installable APK and library AARs
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: chaldea-ocr-device-test
+          name: chaldea-ocr-release-variant-device-test
           if-no-files-found: error
           path: dist/
 
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.
       - name: Run Android instrumentation tests (manual dispatch)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/fgo-ui-strengthening-screen' || github.head_ref == 'test/fgo-ui-strengthening-screen'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"

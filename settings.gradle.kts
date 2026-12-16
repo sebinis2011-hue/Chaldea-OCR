@@ -23,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Chaldea-OCR"
-include(":chaldea-ocr", ":chaldea-ocr-paddle", ":chaldea-ocr-demo")
+include(":chaldea-ocr", ":chaldea-ocr-paddle", ":chaldea-ocr-demo", ":chaldea-translation")
