@@ -54,6 +54,17 @@ bool reportLoadProgress(float progress, void * userData) {
     return true;
 }
 
+void reportProgress(
+        JNIEnv * env, jobject listener, jmethodID method,
+        const char * stage, jint completed, jint total) {
+    if (!listener || !method) return;
+    jstring stageValue = env->NewStringUTF(stage);
+    if (!stageValue) return;
+    env->CallVoidMethod(listener, method, stageValue, completed, total);
+    env->DeleteLocalRef(stageValue);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
 void reportPartialText(JNIEnv * env, JniCallback * callback, const std::string & text) {
     if (!callback || !callback->listener || !callback->method) return;
     jstring snapshot = toJavaString(env, text);
@@ -215,8 +226,8 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeLoad(
     engine->threads = std::clamp(threads, 1, 4);
     llama_context_params params = llama_context_default_params();
     params.n_ctx = engine->context_size;
-    params.n_batch = std::min<uint32_t>(512, engine->context_size);
-    params.n_ubatch = std::min<uint32_t>(256, params.n_batch);
+    params.n_batch = std::min<uint32_t>(256, engine->context_size);
+    params.n_ubatch = std::min<uint32_t>(128, params.n_batch);
     params.n_threads = engine->threads;
     params.n_threads_batch = engine->threads;
     engine->context = llama_init_from_model(engine->model, params);
@@ -241,7 +252,8 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeLoad(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
-        JNIEnv * env, jobject, jlong handle, jstring jprompt, jint maxTokens, jfloat temperature, jobject listener) {
+        JNIEnv * env, jobject, jlong handle, jstring jprompt, jint maxTokens, jfloat temperature,
+        jobject progressListener, jobject listener) {
     Engine * engine = fromHandle(handle);
     if (!engine || !engine->model || !engine->context || !engine->batch ||
         !engine->chatTemplates || !jprompt) return toJavaString(env, "");
@@ -274,6 +286,15 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
         return toJavaString(env, "");
     }
 
+    jmethodID progressMethod = nullptr;
+    if (progressListener) {
+        jclass progressClass = env->GetObjectClass(progressListener);
+        progressMethod = env->GetMethodID(
+            progressClass, "onProgress", "(Ljava/lang/String;II)V");
+        env->DeleteLocalRef(progressClass);
+        if (!progressMethod && env->ExceptionCheck()) env->ExceptionClear();
+    }
+
     const llama_vocab * vocab = llama_model_get_vocab(engine->model);
     const int32_t needed = -llama_tokenize(
         vocab, formattedPrompt.c_str(), static_cast<int32_t>(formattedPrompt.size()),
@@ -292,7 +313,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
 
     // Prefill in chunks no larger than n_batch. The old path submitted the
     // complete prompt as one batch even though n_batch was capped at 512.
-    const int32_t prefillBatchSize = std::min<int32_t>(512, engine->context_size);
+    const int32_t prefillBatchSize = std::min<int32_t>(256, engine->context_size);
     const auto prefillStart = std::chrono::steady_clock::now();
     for (int32_t start = 0; start < needed; start += prefillBatchSize) {
         llama_batch_ext_clear(engine->batch);
@@ -307,6 +328,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
             LOGE("Prompt prefill failed at token %d/%d", end, needed);
             return toJavaString(env, "");
         }
+        reportProgress(env, progressListener, progressMethod, "prefill", end, needed);
     }
     const auto prefillMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - prefillStart).count();
@@ -340,6 +362,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
         if (!streamCallback.method && env->ExceptionCheck()) env->ExceptionClear();
     }
     const auto generationStart = std::chrono::steady_clock::now();
+    reportProgress(env, progressListener, progressMethod, "decode", 0, limit);
     for (int32_t i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, engine->context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -349,6 +372,9 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
         ++generated;
         if (streamCallback.method && (generated % 4 == 0 || i + 1 == limit)) {
             reportPartialText(env, &streamCallback, output);
+        }
+        if (generated % 4 == 0 || i + 1 == limit) {
+            reportProgress(env, progressListener, progressMethod, "decode", generated, limit);
         }
         if (firstTokenMs < 0) {
             firstTokenMs = std::chrono::duration_cast<std::chrono::milliseconds>(
