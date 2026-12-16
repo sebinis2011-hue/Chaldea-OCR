@@ -339,12 +339,27 @@ class MainActivity : Activity() {
                     output.text = "Motor local preparado.\nCarga del modelo: ${loadMillis} ms\nLíneas: ${selected.size}\nGenerando traducción…"
                 }
                 val generationStartedAt = System.currentTimeMillis()
-                val translated = engine.generate(prompt, maxTokens = tokenBudget, temperature = 0f) { partial ->
-                    postUi {
-                        status.text = "Traduciendo…"
-                        output.text = "Traducción en curso:\n" + partial
-                    }
-                }.trim()
+                val translated = engine.generate(
+                    prompt,
+                    maxTokens = tokenBudget,
+                    temperature = 0f,
+                    onProgress = { phase, completed, total ->
+                        postUi {
+                            if (phase == "prefill") {
+                                status.text = "Procesando contexto local… $completed/$total tokens"
+                                output.text = "Preparando el contexto del modelo…\n$completed de $total tokens procesados."
+                            } else {
+                                status.text = "Generando traducción… $completed/$total tokens"
+                            }
+                        }
+                    },
+                    onPartialText = { partial ->
+                        postUi {
+                            status.text = "Traduciendo…"
+                            output.text = "Traducción en curso:\n" + partial
+                        }
+                    },
+                ).trim()
                 val generationMillis = System.currentTimeMillis() - generationStartedAt
                 require(translated.isNotBlank()) {
                     "El motor local terminó sin devolver texto. Revisa el modelo GGUF y el registro nativo."
