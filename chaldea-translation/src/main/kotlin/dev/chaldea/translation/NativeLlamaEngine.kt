@@ -8,6 +8,10 @@ fun interface TranslationPartialListener {
     fun onPartialText(text: String)
 }
 
+fun interface TranslationProgressListener {
+    fun onProgress(stage: String, completed: Int, total: Int)
+}
+
 /**
  * In-process llama.cpp runtime. The native build is pinned to an upstream commit
  * and currently uses the CPU backend as the portable Android baseline.
@@ -52,12 +56,18 @@ class NativeLlamaEngine : LocalInferenceEngine {
         prompt: String,
         maxTokens: Int,
         temperature: Float,
+        onProgress: (String, Int, Int) -> Unit = { _, _, _ -> },
         onPartialText: (String) -> Unit,
     ): String {
         check(loaded) { "Primero debes cargar un modelo." }
         require(prompt.isNotBlank()) { "El prompt está vacío." }
         return nativeGenerate(
-            handle, prompt, maxTokens, temperature, TranslationPartialListener(onPartialText)
+            handle,
+            prompt,
+            maxTokens,
+            temperature,
+            TranslationProgressListener(onProgress),
+            TranslationPartialListener(onPartialText),
         ).orEmpty()
     }
 
@@ -78,7 +88,7 @@ class NativeLlamaEngine : LocalInferenceEngine {
 
     private external fun nativeCreate(): Long
     private external fun nativeLoad(handle: Long, modelPath: String, contextSize: Int, threads: Int, listener: ModelLoadProgressListener): Boolean
-    private external fun nativeGenerate(handle: Long, prompt: String, maxTokens: Int, temperature: Float, listener: TranslationPartialListener): String?
+    private external fun nativeGenerate(handle: Long, prompt: String, maxTokens: Int, temperature: Float, progressListener: TranslationProgressListener, listener: TranslationPartialListener): String?
     private external fun nativeUnload(handle: Long)
     private external fun nativeDestroy(handle: Long)
 }
