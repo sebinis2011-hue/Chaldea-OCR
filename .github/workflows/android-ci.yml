@@ -359,12 +359,16 @@ jobs:
         run: |
           set -euo pipefail
           TAG="ci-${GITHUB_SHA:0:12}"
-          gh release create "$TAG" dist/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Chaldea OCR CI build ${GITHUB_SHA:0:12}" \
-            --notes "Automated installable APK and OCR AARs. Commit: $GITHUB_SHA. Verify SHA256SUMS.txt before installation." \
-            --prerelease
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Chaldea OCR CI build ${GITHUB_SHA:0:12}" \
+              --notes "Automated installable APK and OCR AARs. Commit: $GITHUB_SHA. Verify SHA256SUMS.txt before installation." \
+              --prerelease
+          fi
 
 
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
