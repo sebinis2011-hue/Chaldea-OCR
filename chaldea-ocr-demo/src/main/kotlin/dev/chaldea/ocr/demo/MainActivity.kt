@@ -479,7 +479,7 @@ class MainActivity : Activity() {
                 paddleEngine = null
                 val glossary = FateGlossary.fromAssets(assets)
                 val numberedSource = selected.mapIndexed { index, region ->
-                    "\${index + 1}. \${region.text}"
+                    "${index + 1}. ${region.text}"
                 }.joinToString("\n")
                 val prompt = TranslationPromptBuilder.buildForIndexTranslate(
                     source = numberedSource,
@@ -497,7 +497,7 @@ class MainActivity : Activity() {
 
                 threadOrder.forEachIndexed { index, threads ->
                     postUi {
-                        status.text = "Benchmark \${index + 1}/\${threadOrder.size}: \${threads} hilo(s)…"
+                        status.text = "Benchmark ${index + 1}/${threadOrder.size}: ${threads} hilo(s)…"
                         output.text = "Prueba repetida 1 vs. 2 hilos.\n" +
                             "Se harán seis traducciones con el mismo prompt.\n" +
                             "No cierres la aplicación mientras se ejecuta."
@@ -507,7 +507,7 @@ class MainActivity : Activity() {
                     if (!engine.isModelLoaded || activeThreads != threads) {
                         val loadStartedAt = System.currentTimeMillis()
                         engine.loadModel(modelPath, contextSize = 2048, threads = threads) { percent ->
-                            postUi { status.text = "Cargando modelo para \${threads} hilo(s)… \${percent}%" }
+                            postUi { status.text = "Cargando modelo para ${threads} hilo(s)… ${percent}%" }
                         }
                         loadMillis = System.currentTimeMillis() - loadStartedAt
                         activeThreads = threads
@@ -519,9 +519,9 @@ class MainActivity : Activity() {
                         onProgress = { phase, completed, total ->
                             postUi {
                                 status.text = if (phase == "prefill") {
-                                    "Benchmark \${threads} hilo(s) · contexto \${completed}/\${total}"
+                                    "Benchmark ${threads} hilo(s) · contexto ${completed}/${total}"
                                 } else {
-                                    "Benchmark \${threads} hilo(s) · generación \${completed}/\${total}"
+                                    "Benchmark ${threads} hilo(s) · generación ${completed}/${total}"
                                 }
                             }
                         },
@@ -543,10 +543,10 @@ class MainActivity : Activity() {
                         "El número de tokens de entrada cambió entre pruebas."
                     }
                     check(actualThreads == threads) {
-                        "El motor informó \${actualThreads} hilos cuando se solicitaron \${threads}."
+                        "El motor informó ${actualThreads} hilos cuando se solicitaron ${threads}."
                     }
-                    check(translated.isNotBlank()) { "La prueba con \${threads} hilo(s) no devolvió texto." }
-                    check(stopReason != 3L) { "Falló el decode con \${threads} hilo(s)." }
+                    check(translated.isNotBlank()) { "La prueba con ${threads} hilo(s) no devolvió texto." }
+                    check(stopReason != 3L) { "Falló el decode con ${threads} hilo(s)." }
 
                     samples += CpuSample(
                         threads, tokPerSecond, decodeMillis, prefillMillis, firstTokenMillis,
