@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var chooseButton: Button
     private lateinit var importModelButton: Button
     private lateinit var translateButton: Button
+    private lateinit var benchmarkButton: Button
     private var lastOcrResult: OcrResult? = null
     private val modelStore by lazy { GgufModelStore(this) }
     private var localEngine: NativeLlamaEngine? = null
@@ -83,11 +84,17 @@ class MainActivity : Activity() {
             isEnabled = false
             setOnClickListener { translateLastResult() }
         }
+        benchmarkButton = Button(this).apply {
+            text = "Comparar hilos CPU (1, 2, 3 y 4)"
+            isEnabled = false
+            setOnClickListener { benchmarkCpuThreads() }
+        }
         root.addView(title)
         root.addView(status)
         root.addView(chooseButton)
         root.addView(importModelButton)
         root.addView(translateButton)
+        root.addView(benchmarkButton)
         val scroll = ScrollView(this)
         scroll.addView(output)
         root.addView(
@@ -223,6 +230,7 @@ class MainActivity : Activity() {
                         status.text = "Modelo importado: " + model.name + " (" + (model.sizeBytes / (1024 * 1024)) + " MiB). Se cargará al traducir."
                         importModelButton.isEnabled = true
                         translateButton.isEnabled = lastOcrResult != null
+                        benchmarkButton.isEnabled = lastOcrResult != null
                     }
                 } catch (error: Exception) {
                     postUi {
@@ -282,6 +290,7 @@ class MainActivity : Activity() {
                     output.text = report
                     chooseButton.isEnabled = true
                     translateButton.isEnabled = selectedModelPath != null
+                    benchmarkButton.isEnabled = selectedModelPath != null
                 }
             } catch (error: Exception) {
                 postUi {
@@ -301,6 +310,7 @@ class MainActivity : Activity() {
             status.text = "Primero importa un modelo GGUF."; return
         }
         translateButton.isEnabled = false
+        benchmarkButton.isEnabled = false
         importModelButton.isEnabled = false
         chooseButton.isEnabled = false
         status.text = "Cargando motor local y traduciendo regiones…"
@@ -417,6 +427,7 @@ class MainActivity : Activity() {
                     status.text = "Traducción local terminada."
                     output.text = report
                     translateButton.isEnabled = true
+                    benchmarkButton.isEnabled = true
                     importModelButton.isEnabled = true
                     chooseButton.isEnabled = true
                 }
@@ -424,12 +435,163 @@ class MainActivity : Activity() {
                 postUi {
                     status.text = "Error de traducción local: " + (error.message ?: error.javaClass.simpleName)
                     translateButton.isEnabled = true
+                    benchmarkButton.isEnabled = true
                     importModelButton.isEnabled = true
                     chooseButton.isEnabled = true
                 }
             }
         }
     }
+
+    /**
+     * Runs the same prompt once at each CPU thread count. The final pass uses
+     * the normal two-thread setting so the next translation keeps the baseline.
+     * This is an on-device benchmark, not a background tuning operation.
+     */
+    private fun benchmarkCpuThreads() {
+        val result = lastOcrResult ?: run { status.text = "Primero reconoce una captura."; return }
+        val modelPath = selectedModelPath ?: modelStore.selectedModelPath() ?: run {
+            status.text = "Primero importa un modelo GGUF."; return
+        }
+        val selected = result.regions.filter { it.text.isNotBlank() }.take(MAX_TRANSLATION_REGIONS)
+        if (selected.isEmpty()) {
+            status.text = "El OCR no produjo texto para comparar."
+            return
+        }
+
+        benchmarkButton.isEnabled = false
+        translateButton.isEnabled = false
+        importModelButton.isEnabled = false
+        chooseButton.isEnabled = false
+        status.text = "Preparando benchmark CPU…"
+        worker.execute {
+            val engine = localEngine ?: NativeLlamaEngine().also { localEngine = it }
+            var activeThreads = DEFAULT_INFERENCE_THREADS
+            try {
+                paddleEngine?.close()
+                paddleEngine = null
+                val glossary = FateGlossary.fromAssets(assets)
+                val numberedSource = selected.mapIndexed { index, region ->
+                    "${index + 1}. ${region.text}"
+                }.joinToString("\n")
+                val prompt = TranslationPromptBuilder.buildForIndexTranslate(
+                    source = numberedSource,
+                    glossary = glossary,
+                    contentType = TranslationContentType.DIALOGUE,
+                )
+                val sourceCharacters = numberedSource.codePointCount(0, numberedSource.length)
+                val tokenBudget = (sourceCharacters * 1.2 + selected.size * 10 + 32)
+                    .toInt().coerceIn(96, MAX_BATCH_OUTPUT_TOKENS)
+
+                // Keep the default two-thread configuration as the final pass.
+                val threadOrder = listOf(1, 3, 4, DEFAULT_INFERENCE_THREADS)
+                val measurements = mutableListOf<String>()
+                var referenceOutputTokens = -1L
+                var inconsistentOutput = false
+
+                threadOrder.forEachIndexed { index, threads ->
+                    postUi {
+                        status.text = "Benchmark CPU ${index + 1}/${threadOrder.size}: probando ${threads} hilos…"
+                        output.text = "No cierres la aplicación durante la prueba.\n" +
+                            "Se ejecutará el mismo prompt con 1, 3, 4 y 2 hilos.\n" +
+                            "Cada configuración genera una traducción de prueba."
+                    }
+                    val loadStartedAt = System.currentTimeMillis()
+                    engine.loadModel(modelPath, contextSize = 2048, threads = threads) { percent ->
+                        postUi { status.text = "Cargando modelo para ${threads} hilos… ${percent}%" }
+                    }
+                    val loadMillis = System.currentTimeMillis() - loadStartedAt
+                    activeThreads = threads
+                    val translated = engine.generate(
+                        prompt,
+                        maxTokens = tokenBudget,
+                        temperature = 0f,
+                        onProgress = { phase, completed, total ->
+                            postUi {
+                                status.text = if (phase == "prefill") {
+                                    "Benchmark ${threads} hilos · contexto ${completed}/${total}"
+                                } else {
+                                    "Benchmark ${threads} hilos · generación ${completed}/${total}"
+                                }
+                            }
+                        },
+                        onPartialText = { },
+                    )
+                    val metrics = engine.lastMetrics()
+                    val promptTokens = metrics.getOrElse(0) { 0L }
+                    val outputTokens = metrics.getOrElse(1) { 0L }
+                    val prefillMillis = metrics.getOrElse(2) { 0L }
+                    val firstTokenMillis = metrics.getOrElse(3) { -1L }
+                    val decodeMillis = metrics.getOrElse(4) { 0L }
+                    val actualThreads = metrics.getOrElse(5) { threads.toLong() }
+                    val stopReason = metrics.getOrElse(6) { 0L }
+                    val tokPerSecond = if (decodeMillis > 0L) outputTokens * 1000.0 / decodeMillis else 0.0
+                    if (referenceOutputTokens < 0L) referenceOutputTokens = outputTokens
+                    else if (outputTokens != referenceOutputTokens) inconsistentOutput = true
+                    measurements += buildString {
+                        append("${threads} hilos (motor: ${actualThreads}): ")
+                        append(String.format(java.util.Locale.US, "%.2f tok/s", tokPerSecond))
+                        append(" · decode ${decodeMillis} ms")
+                        append(" · prefill ${prefillMillis} ms")
+                        append(" · primer token ${firstTokenMillis} ms")
+                        append(" · carga ${loadMillis} ms")
+                        append(" · salida ${outputTokens} tokens")
+                        append(" · ").append(
+                            when (stopReason) {
+                                1L -> "EOS"
+                                2L -> "límite de tokens"
+                                3L -> "error de decode"
+                                else -> "sin estado"
+                            }
+                        )
+                        if (translated.isBlank()) append(" · SIN TEXTO")
+                    }
+                    check(translated.isNotBlank()) { "La prueba con ${threads} hilos no devolvió texto." }
+                    check(stopReason != 3L) { "Falló el decode con ${threads} hilos." }
+                }
+
+                val report = buildString {
+                    append("ChaldeaTranslator · benchmark CPU llama.cpp")
+                    append("\nModelo: ").append(modelPath.substringAfterLast('/'))
+                    append("\nLíneas de origen: ").append(selected.size)
+                    append("\nTokens de entrada: ").append(
+                        engine.lastMetrics().getOrElse(0) { 0L }
+                    )
+                    append("\nOrden de prueba: 1 → 3 → 4 → 2 hilos")
+                    append("\n\nRESULTADOS\n")
+                    measurements.forEach { append(it).append('\n') }
+                    append("\nMisma captura, prompt, contexto 2048 y temperatura 0.")
+                    append("\nUna medición por configuración; no es una prueba térmica controlada.")
+                    if (inconsistentOutput) {
+                        append("\n⚠ Las configuraciones generaron cantidades distintas de tokens; compara también la salida.")
+                    }
+                    append("\nEl motor queda en 2 hilos para la siguiente traducción.")
+                }
+                postUi {
+                    status.text = "Benchmark terminado."
+                    output.text = report
+                }
+            } catch (error: Exception) {
+                postUi {
+                    status.text = "Error en benchmark CPU: " + (error.message ?: error.javaClass.simpleName)
+                }
+            } finally {
+                // Restore the app's normal setting even if one benchmark pass fails.
+                if (engine.isModelLoaded && activeThreads != DEFAULT_INFERENCE_THREADS) {
+                    try {
+                        engine.loadModel(modelPath, contextSize = 2048, threads = DEFAULT_INFERENCE_THREADS) { }
+                    } catch (_: Exception) { }
+                }
+                postUi {
+                    benchmarkButton.isEnabled = selectedModelPath != null && lastOcrResult != null
+                    translateButton.isEnabled = selectedModelPath != null && lastOcrResult != null
+                    importModelButton.isEnabled = true
+                    chooseButton.isEnabled = true
+                }
+            }
+        }
+    }
+
     private fun decodeBitmap(uri: Uri): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         val boundsStream = contentResolver.openInputStream(uri) ?: error("No se pudo abrir la imagen.")
