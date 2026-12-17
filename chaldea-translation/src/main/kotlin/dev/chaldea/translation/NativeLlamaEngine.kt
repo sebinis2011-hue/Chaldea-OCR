@@ -72,6 +72,9 @@ class NativeLlamaEngine : LocalInferenceEngine {
     }
 
     @Synchronized
+    fun lastMetrics(): LongArray = nativeLastMetrics(handle)
+
+    @Synchronized
     override fun unloadModel() {
         if (loaded) nativeUnload(handle)
         loaded = false
@@ -89,6 +92,7 @@ class NativeLlamaEngine : LocalInferenceEngine {
     private external fun nativeCreate(): Long
     private external fun nativeLoad(handle: Long, modelPath: String, contextSize: Int, threads: Int, listener: ModelLoadProgressListener): Boolean
     private external fun nativeGenerate(handle: Long, prompt: String, maxTokens: Int, temperature: Float, progressListener: TranslationProgressListener, listener: TranslationPartialListener): String?
+    private external fun nativeLastMetrics(handle: Long): LongArray
     private external fun nativeUnload(handle: Long)
     private external fun nativeDestroy(handle: Long)
 }
