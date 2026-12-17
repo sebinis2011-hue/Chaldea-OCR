@@ -349,13 +349,23 @@ jobs:
           mv chaldea-ocr/build/outputs/aar/chaldea-ocr-debug.aar dist/
           (cd dist && sha256sum *.apk *.aar > SHA256SUMS.txt)
 
-      - name: Upload installable APK and library AARs
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: chaldea-ocr-release-variant-device-test
-          if-no-files-found: error
-          path: dist/
+      # GitHub Actions artifact storage is quota-limited. Publish distributable
+      # binaries as a GitHub Pre-release asset instead of Actions artifacts.
+      - name: Publish installable APK and library AARs as GitHub Pre-release
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/ci/artifact-quota-resilience'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="ci-${GITHUB_SHA:0:12}"
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Chaldea OCR CI build ${GITHUB_SHA:0:12}" \
+            --notes "Automated installable APK and OCR AARs. Commit: $GITHUB_SHA. Verify SHA256SUMS.txt before installation." \
+            --prerelease
+
 
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.
@@ -378,6 +388,7 @@ jobs:
 
       - name: Upload Android instrumentation reports and logcat
         if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen')
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: android-instrumentation-diagnostics
