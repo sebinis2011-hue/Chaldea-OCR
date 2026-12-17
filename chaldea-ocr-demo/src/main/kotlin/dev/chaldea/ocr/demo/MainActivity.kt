@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.PowerManager
 import android.view.ViewGroup
 import android.widget.Button
@@ -468,6 +469,13 @@ class MainActivity : Activity() {
             val engine = localEngine ?: NativeLlamaEngine().also { localEngine = it }
             var activeThreads = DEFAULT_INFERENCE_THREADS
             val powerManager = getSystemService(POWER_SERVICE) as? PowerManager
+            fun readThermalStatus(): Int {
+                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    powerManager?.currentThermalStatus ?: -1
+                } else {
+                    -1
+                }
+            }
             data class CpuSample(
                 val threads: Int, val tokPerSecond: Double, val decodeMillis: Long,
                 val prefillMillis: Long, val firstTokenMillis: Long, val loadMillis: Long,
@@ -513,7 +521,7 @@ class MainActivity : Activity() {
                         activeThreads = threads
                     }
 
-                    val thermalBefore = powerManager?.currentThermalStatus ?: -1
+                    val thermalBefore = readThermalStatus()
                     val translated = engine.generate(
                         prompt, maxTokens = tokenBudget, temperature = 0f,
                         onProgress = { phase, completed, total ->
@@ -527,7 +535,7 @@ class MainActivity : Activity() {
                         },
                         onPartialText = { },
                     ).trim()
-                    val thermalAfter = powerManager?.currentThermalStatus ?: -1
+                    val thermalAfter = readThermalStatus()
                     val metrics = engine.lastMetrics()
                     val promptTokens = metrics.getOrElse(0) { 0L }
                     val outputTokens = metrics.getOrElse(1) { 0L }
