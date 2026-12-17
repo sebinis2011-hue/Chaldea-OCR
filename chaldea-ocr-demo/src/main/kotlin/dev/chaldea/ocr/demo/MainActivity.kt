@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -444,9 +445,8 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Runs the same prompt once at each CPU thread count. The final pass uses
-     * the normal two-thread setting so the next translation keeps the baseline.
-     * This is an on-device benchmark, not a background tuning operation.
+     * Repeats the 1-vs-2 thread comparison in a balanced order.
+     * The model is reloaded only when the thread count changes.
      */
     private fun benchmarkCpuThreads() {
         val result = lastOcrResult ?: run { status.text = "Primero reconoce una captura."; return }
@@ -463,16 +463,23 @@ class MainActivity : Activity() {
         translateButton.isEnabled = false
         importModelButton.isEnabled = false
         chooseButton.isEnabled = false
-        status.text = "Preparando benchmark CPU…"
+        status.text = "Preparando benchmark repetido CPU…"
         worker.execute {
             val engine = localEngine ?: NativeLlamaEngine().also { localEngine = it }
             var activeThreads = DEFAULT_INFERENCE_THREADS
+            val powerManager = getSystemService(POWER_SERVICE) as? PowerManager
+            data class CpuSample(
+                val threads: Int, val tokPerSecond: Double, val decodeMillis: Long,
+                val prefillMillis: Long, val firstTokenMillis: Long, val loadMillis: Long,
+                val outputTokens: Long, val thermalBefore: Int, val thermalAfter: Int,
+                val output: String, val stopReason: Long,
+            )
             try {
                 paddleEngine?.close()
                 paddleEngine = null
                 val glossary = FateGlossary.fromAssets(assets)
                 val numberedSource = selected.mapIndexed { index, region ->
-                    "${index + 1}. ${region.text}"
+                    "\${index + 1}. \${region.text}"
                 }.joinToString("\n")
                 val prompt = TranslationPromptBuilder.buildForIndexTranslate(
                     source = numberedSource,
@@ -483,92 +490,142 @@ class MainActivity : Activity() {
                 val tokenBudget = (sourceCharacters * 1.2 + selected.size * 10 + 32)
                     .toInt().coerceIn(96, MAX_BATCH_OUTPUT_TOKENS)
 
-                // Keep the default two-thread configuration as the final pass.
-                val threadOrder = listOf(1, 3, 4, DEFAULT_INFERENCE_THREADS)
-                val measurements = mutableListOf<String>()
-                var referenceOutputTokens = -1L
-                var inconsistentOutput = false
+                // Balanced sequence: 1, 2, 2, 1, 1, 2. Three samples each.
+                val threadOrder = listOf(1, 2, 2, 1, 1, 2)
+                val samples = mutableListOf<CpuSample>()
+                var referencePromptTokens = -1L
 
                 threadOrder.forEachIndexed { index, threads ->
                     postUi {
-                        status.text = "Benchmark CPU ${index + 1}/${threadOrder.size}: probando ${threads} hilos…"
-                        output.text = "No cierres la aplicación durante la prueba.\n" +
-                            "Se ejecutará el mismo prompt con 1, 3, 4 y 2 hilos.\n" +
-                            "Cada configuración genera una traducción de prueba."
+                        status.text = "Benchmark \${index + 1}/\${threadOrder.size}: \${threads} hilo(s)…"
+                        output.text = "Prueba repetida 1 vs. 2 hilos.\n" +
+                            "Se harán seis traducciones con el mismo prompt.\n" +
+                            "No cierres la aplicación mientras se ejecuta."
                     }
-                    val loadStartedAt = System.currentTimeMillis()
-                    engine.loadModel(modelPath, contextSize = 2048, threads = threads) { percent ->
-                        postUi { status.text = "Cargando modelo para ${threads} hilos… ${percent}%" }
+
+                    var loadMillis = 0L
+                    if (!engine.isModelLoaded || activeThreads != threads) {
+                        val loadStartedAt = System.currentTimeMillis()
+                        engine.loadModel(modelPath, contextSize = 2048, threads = threads) { percent ->
+                            postUi { status.text = "Cargando modelo para \${threads} hilo(s)… \${percent}%" }
+                        }
+                        loadMillis = System.currentTimeMillis() - loadStartedAt
+                        activeThreads = threads
                     }
-                    val loadMillis = System.currentTimeMillis() - loadStartedAt
-                    activeThreads = threads
+
+                    val thermalBefore = powerManager?.currentThermalStatus ?: -1
                     val translated = engine.generate(
-                        prompt,
-                        maxTokens = tokenBudget,
-                        temperature = 0f,
+                        prompt, maxTokens = tokenBudget, temperature = 0f,
                         onProgress = { phase, completed, total ->
                             postUi {
                                 status.text = if (phase == "prefill") {
-                                    "Benchmark ${threads} hilos · contexto ${completed}/${total}"
+                                    "Benchmark \${threads} hilo(s) · contexto \${completed}/\${total}"
                                 } else {
-                                    "Benchmark ${threads} hilos · generación ${completed}/${total}"
+                                    "Benchmark \${threads} hilo(s) · generación \${completed}/\${total}"
                                 }
                             }
                         },
                         onPartialText = { },
-                    )
+                    ).trim()
+                    val thermalAfter = powerManager?.currentThermalStatus ?: -1
                     val metrics = engine.lastMetrics()
                     val promptTokens = metrics.getOrElse(0) { 0L }
                     val outputTokens = metrics.getOrElse(1) { 0L }
                     val prefillMillis = metrics.getOrElse(2) { 0L }
                     val firstTokenMillis = metrics.getOrElse(3) { -1L }
                     val decodeMillis = metrics.getOrElse(4) { 0L }
-                    val actualThreads = metrics.getOrElse(5) { threads.toLong() }
+                    val actualThreads = metrics.getOrElse(5) { threads.toLong() }.toInt()
                     val stopReason = metrics.getOrElse(6) { 0L }
                     val tokPerSecond = if (decodeMillis > 0L) outputTokens * 1000.0 / decodeMillis else 0.0
-                    if (referenceOutputTokens < 0L) referenceOutputTokens = outputTokens
-                    else if (outputTokens != referenceOutputTokens) inconsistentOutput = true
-                    measurements += buildString {
-                        append("${threads} hilos (motor: ${actualThreads}): ")
-                        append(String.format(java.util.Locale.US, "%.2f tok/s", tokPerSecond))
-                        append(" · decode ${decodeMillis} ms")
-                        append(" · prefill ${prefillMillis} ms")
-                        append(" · primer token ${firstTokenMillis} ms")
-                        append(" · carga ${loadMillis} ms")
-                        append(" · salida ${outputTokens} tokens")
-                        append(" · ").append(
-                            when (stopReason) {
-                                1L -> "EOS"
-                                2L -> "límite de tokens"
-                                3L -> "error de decode"
-                                else -> "sin estado"
-                            }
-                        )
-                        if (translated.isBlank()) append(" · SIN TEXTO")
+
+                    if (referencePromptTokens < 0L) referencePromptTokens = promptTokens
+                    check(promptTokens == referencePromptTokens) {
+                        "El número de tokens de entrada cambió entre pruebas."
                     }
-                    check(translated.isNotBlank()) { "La prueba con ${threads} hilos no devolvió texto." }
-                    check(stopReason != 3L) { "Falló el decode con ${threads} hilos." }
+                    check(actualThreads == threads) {
+                        "El motor informó \${actualThreads} hilos cuando se solicitaron \${threads}."
+                    }
+                    check(translated.isNotBlank()) { "La prueba con \${threads} hilo(s) no devolvió texto." }
+                    check(stopReason != 3L) { "Falló el decode con \${threads} hilo(s)." }
+
+                    samples += CpuSample(
+                        threads, tokPerSecond, decodeMillis, prefillMillis, firstTokenMillis,
+                        loadMillis, outputTokens, thermalBefore, thermalAfter, translated, stopReason,
+                    )
                 }
 
+                fun median(values: List<Double>): Double {
+                    val sorted = values.sorted()
+                    if (sorted.isEmpty()) return 0.0
+                    val middle = sorted.size / 2
+                    return if (sorted.size % 2 == 0) (sorted[middle - 1] + sorted[middle]) / 2.0
+                    else sorted[middle]
+                }
+                fun medianLong(values: List<Long>): Long {
+                    val sorted = values.sorted()
+                    if (sorted.isEmpty()) return 0L
+                    val middle = sorted.size / 2
+                    return if (sorted.size % 2 == 0) (sorted[middle - 1] + sorted[middle]) / 2L
+                    else sorted[middle]
+                }
+                fun thermalLabel(value: Int): String = when (value) {
+                    PowerManager.THERMAL_STATUS_NONE -> "normal"
+                    PowerManager.THERMAL_STATUS_LIGHT -> "ligera"
+                    PowerManager.THERMAL_STATUS_MODERATE -> "moderada"
+                    PowerManager.THERMAL_STATUS_SEVERE -> "severa"
+                    PowerManager.THERMAL_STATUS_CRITICAL -> "crítica"
+                    PowerManager.THERMAL_STATUS_EMERGENCY -> "emergencia"
+                    PowerManager.THERMAL_STATUS_SHUTDOWN -> "apagado"
+                    else -> "no disponible"
+                }
+
+                val oneThread = samples.filter { it.threads == 1 }
+                val twoThreads = samples.filter { it.threads == 2 }
+                val medianOne = median(oneThread.map { it.tokPerSecond })
+                val medianTwo = median(twoThreads.map { it.tokPerSecond })
+                val fasterThreads = if (medianOne >= medianTwo) 1 else 2
+                val improvement = if (minOf(medianOne, medianTwo) > 0.0) {
+                    (maxOf(medianOne, medianTwo) / minOf(medianOne, medianTwo) - 1.0) * 100.0
+                } else 0.0
+                val distinctOutputs = samples.map { it.output }.distinct().size
+
                 val report = buildString {
-                    append("ChaldeaTranslator · benchmark CPU llama.cpp")
+                    append("ChaldeaTranslator · benchmark CPU repetido")
                     append("\nModelo: ").append(modelPath.substringAfterLast('/'))
                     append("\nLíneas de origen: ").append(selected.size)
-                    append("\nTokens de entrada: ").append(
-                        engine.lastMetrics().getOrElse(0) { 0L }
-                    )
-                    append("\nOrden de prueba: 1 → 3 → 4 → 2 hilos")
-                    append("\n\nRESULTADOS\n")
-                    measurements.forEach { append(it).append('\n') }
-                    append("\nMisma captura, prompt, contexto 2048 y temperatura 0.")
-                    append("\nUna medición por configuración; no es una prueba térmica controlada.")
-                    if (inconsistentOutput) {
-                        append("\n⚠ Las configuraciones generaron cantidades distintas de tokens; compara también la salida.")
+                    append("\nTokens de entrada: ").append(referencePromptTokens)
+                    append("\nTokens máximos por ejecución: ").append(tokenBudget)
+                    append("\nOrden: 1 → 2 → 2 → 1 → 1 → 2")
+                    append("\n\nMEDIANAS (3 ejecuciones por configuración)")
+                    append("\n1 hilo: ").append(String.format(java.util.Locale.US, "%.2f tok/s", medianOne))
+                    append(" · decode ").append(medianLong(oneThread.map { it.decodeMillis })).append(" ms")
+                    append("\n2 hilos: ").append(String.format(java.util.Locale.US, "%.2f tok/s", medianTwo))
+                    append(" · decode ").append(medianLong(twoThreads.map { it.decodeMillis })).append(" ms")
+                    append("\n\nGanador provisional: ").append(fasterThreads).append(" hilo(s)")
+                    append(" · diferencia ").append(String.format(java.util.Locale.US, "%.1f%%", improvement))
+                    append("\n\nDETALLE DE CADA EJECUCIÓN")
+                    samples.forEachIndexed { sampleIndex, sample ->
+                        append("\n").append(sampleIndex + 1).append(". ")
+                            .append(sample.threads).append(" hilo(s): ")
+                            .append(String.format(java.util.Locale.US, "%.2f tok/s", sample.tokPerSecond))
+                            .append(" · decode ").append(sample.decodeMillis).append(" ms")
+                            .append(" · prefill ").append(sample.prefillMillis).append(" ms")
+                            .append(" · primer token ").append(sample.firstTokenMillis).append(" ms")
+                            .append(" · carga ").append(sample.loadMillis).append(" ms")
+                            .append(" · salida ").append(sample.outputTokens).append(" tokens")
+                            .append(" · térmica ").append(thermalLabel(sample.thermalBefore))
+                            .append(" → ").append(thermalLabel(sample.thermalAfter))
+                            .append(" · ").append(if (sample.stopReason == 1L) "EOS" else "límite de tokens")
                     }
+                    append("\n\nSalidas textuales distintas: ").append(distinctOutputs).append(" de 6.")
+                    if (distinctOutputs > 1) append(" Revisa la fidelidad además de la velocidad.")
+                    append("\nMisma captura, prompt, contexto 2048 y temperatura 0.")
+                    append("\nEl estado térmico no representa grados Celsius ni frecuencia de CPU.")
+                    append("\nUna sesión no sustituye pruebas en distintas condiciones.")
                     append("\nEl motor queda en 2 hilos para la siguiente traducción.")
                 }
                 postUi {
-                    status.text = "Benchmark terminado."
+                    status.text = "Benchmark repetido terminado."
                     output.text = report
                 }
             } catch (error: Exception) {
@@ -576,7 +633,6 @@ class MainActivity : Activity() {
                     status.text = "Error en benchmark CPU: " + (error.message ?: error.javaClass.simpleName)
                 }
             } finally {
-                // Restore the app's normal setting even if one benchmark pass fails.
                 if (engine.isModelLoaded && activeThreads != DEFAULT_INFERENCE_THREADS) {
                     try {
                         engine.loadModel(modelPath, contextSize = 2048, threads = DEFAULT_INFERENCE_THREADS) { }
