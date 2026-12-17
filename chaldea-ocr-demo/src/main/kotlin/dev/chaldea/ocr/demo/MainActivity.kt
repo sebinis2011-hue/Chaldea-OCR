@@ -473,7 +473,7 @@ class MainActivity : Activity() {
                 val glossary = FateGlossary.fromAssets(assets)
                 val numberedSource = selected.mapIndexed { index, region ->
                     "${index + 1}. ${region.text}"
-                }.joinToString("\\n")
+                }.joinToString("\n")
                 val prompt = TranslationPromptBuilder.buildForIndexTranslate(
                     source = numberedSource,
                     glossary = glossary,
@@ -492,8 +492,8 @@ class MainActivity : Activity() {
                 threadOrder.forEachIndexed { index, threads ->
                     postUi {
                         status.text = "Benchmark CPU ${index + 1}/${threadOrder.size}: probando ${threads} hilos…"
-                        output.text = "No cierres la aplicación durante la prueba.\\n" +
-                            "Se ejecutará el mismo prompt con 1, 3, 4 y 2 hilos.\\n" +
+                        output.text = "No cierres la aplicación durante la prueba.\n" +
+                            "Se ejecutará el mismo prompt con 1, 3, 4 y 2 hilos.\n" +
                             "Cada configuración genera una traducción de prueba."
                     }
                     val loadStartedAt = System.currentTimeMillis()
@@ -552,20 +552,20 @@ class MainActivity : Activity() {
 
                 val report = buildString {
                     append("ChaldeaTranslator · benchmark CPU llama.cpp")
-                    append("\\nModelo: ").append(modelPath.substringAfterLast('/'))
-                    append("\\nLíneas de origen: ").append(selected.size)
-                    append("\\nTokens de entrada: ").append(
+                    append("\nModelo: ").append(modelPath.substringAfterLast('/'))
+                    append("\nLíneas de origen: ").append(selected.size)
+                    append("\nTokens de entrada: ").append(
                         engine.lastMetrics().getOrElse(0) { 0L }
                     )
-                    append("\\nOrden de prueba: 1 → 3 → 4 → 2 hilos")
-                    append("\\n\\nRESULTADOS\\n")
-                    measurements.forEach { append(it).append('\\n') }
-                    append("\\nMisma captura, prompt, contexto 2048 y temperatura 0.")
-                    append("\\nUna medición por configuración; no es una prueba térmica controlada.")
+                    append("\nOrden de prueba: 1 → 3 → 4 → 2 hilos")
+                    append("\n\nRESULTADOS\n")
+                    measurements.forEach { append(it).append('\n') }
+                    append("\nMisma captura, prompt, contexto 2048 y temperatura 0.")
+                    append("\nUna medición por configuración; no es una prueba térmica controlada.")
                     if (inconsistentOutput) {
-                        append("\\n⚠ Las configuraciones generaron cantidades distintas de tokens; compara también la salida.")
+                        append("\n⚠ Las configuraciones generaron cantidades distintas de tokens; compara también la salida.")
                     }
-                    append("\\nEl motor queda en 2 hilos para la siguiente traducción.")
+                    append("\nEl motor queda en 2 hilos para la siguiente traducción.")
                 }
                 postUi {
                     status.text = "Benchmark terminado."
