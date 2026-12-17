@@ -20,6 +20,12 @@ struct Engine {
     common_chat_templates_ptr chatTemplates;
     int32_t context_size = 2048;
     int32_t threads = 3;
+    int32_t last_prompt_tokens = 0;
+    int32_t last_output_tokens = 0;
+    int64_t last_prefill_ms = 0;
+    int64_t last_first_token_ms = -1;
+    int64_t last_generation_ms = 0;
+    int32_t last_stop_reason = 0; // 1=EOS, 2=token limit, 3=decode error
 
     ~Engine() { unload(); }
     void unload() {
@@ -299,11 +305,18 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
     const int32_t needed = -llama_tokenize(
         vocab, formattedPrompt.c_str(), static_cast<int32_t>(formattedPrompt.size()),
         nullptr, 0, true, true);
+    engine->last_prompt_tokens = 0;
+    engine->last_output_tokens = 0;
+    engine->last_prefill_ms = 0;
+    engine->last_first_token_ms = -1;
+    engine->last_generation_ms = 0;
+    engine->last_stop_reason = 0;
     if (needed <= 0 || needed >= engine->context_size - 8) {
         LOGE("Prompt token count is outside context: tokens=%d context=%d",
              needed, engine->context_size);
         return toJavaString(env, "");
     }
+    engine->last_prompt_tokens = needed;
     std::vector<llama_token> tokens(static_cast<size_t>(needed));
     if (llama_tokenize(vocab, formattedPrompt.c_str(),
             static_cast<int32_t>(formattedPrompt.size()), tokens.data(), needed, true, true) < 0) {
@@ -332,6 +345,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
     }
     const auto prefillMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - prefillStart).count();
+    engine->last_prefill_ms = prefillMs;
 
     auto sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (!sampler) {
@@ -362,10 +376,19 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
         if (!streamCallback.method && env->ExceptionCheck()) env->ExceptionClear();
     }
     const auto generationStart = std::chrono::steady_clock::now();
+    bool reachedEog = false;
+    bool decodeFailed = false;
     reportProgress(env, progressListener, progressMethod, "decode", 0, limit);
     for (int32_t i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, engine->context, -1);
-        if (llama_vocab_is_eog(vocab, token)) break;
+        if (firstTokenMs < 0) {
+            firstTokenMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - generationStart).count();
+        }
+        if (llama_vocab_is_eog(vocab, token)) {
+            reachedEog = true;
+            break;
+        }
         char piece[512];
         const int32_t n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
         if (n > 0) output.append(piece, static_cast<size_t>(n));
@@ -376,11 +399,6 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
         if (generated % 4 == 0 || i + 1 == limit) {
             reportProgress(env, progressListener, progressMethod, "decode", generated, limit);
         }
-        if (firstTokenMs < 0) {
-            firstTokenMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - generationStart).count();
-        }
-
         if (i + 1 < limit) {
             llama_batch_ext_clear(engine->batch);
             const int32_t idx = llama_batch_ext_add_token(engine->batch, 0, token);
@@ -389,6 +407,7 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
             llama_batch_ext_set_output_logits(engine->batch, idx, true);
             if (llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, engine->batch) != 0) {
                 LOGE("Decode failed after generated token %d", generated);
+                decodeFailed = true;
                 break;
             }
         }
@@ -397,12 +416,34 @@ Java_dev_chaldea_translation_NativeLlamaEngine_nativeGenerate(
     const auto generationMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - generationStart).count();
     llama_sampler_free(sampler);
+    engine->last_output_tokens = generated;
+    engine->last_first_token_ms = firstTokenMs;
+    engine->last_generation_ms = generationMs;
+    engine->last_stop_reason = decodeFailed ? 3 : (reachedEog ? 1 : 2);
     const double tokensPerSecond = generationMs > 0
         ? (static_cast<double>(generated) * 1000.0 / static_cast<double>(generationMs)) : 0.0;
-    LOGI("Inference complete: prompt_tokens=%d output_tokens=%d prefill_ms=%lld first_token_ms=%lld generation_ms=%lld tok_s=%.2f",
+    LOGI("Inference complete: prompt_tokens=%d output_tokens=%d prefill_ms=%lld first_token_ms=%lld generation_ms=%lld tok_s=%.2f stop_reason=%d",
          needed, generated, static_cast<long long>(prefillMs), static_cast<long long>(firstTokenMs),
-         static_cast<long long>(generationMs), tokensPerSecond);
+         static_cast<long long>(generationMs), tokensPerSecond, engine->last_stop_reason);
     return toJavaString(env, output);
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_dev_chaldea_translation_NativeLlamaEngine_nativeLastMetrics(
+        JNIEnv * env, jobject, jlong handle) {
+    Engine * engine = fromHandle(handle);
+    const jlong values[7] = {
+        engine ? engine->last_prompt_tokens : 0,
+        engine ? engine->last_output_tokens : 0,
+        engine ? engine->last_prefill_ms : 0,
+        engine ? engine->last_first_token_ms : -1,
+        engine ? engine->last_generation_ms : 0,
+        engine ? engine->threads : 0,
+        engine ? engine->last_stop_reason : 0
+    };
+    jlongArray result = env->NewLongArray(7);
+    if (result) env->SetLongArrayRegion(result, 0, 7, values);
+    return result;
 }
 
 extern "C" JNIEXPORT void JNICALL

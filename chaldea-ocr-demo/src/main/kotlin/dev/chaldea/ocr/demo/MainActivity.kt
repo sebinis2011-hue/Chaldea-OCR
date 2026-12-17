@@ -361,6 +361,20 @@ class MainActivity : Activity() {
                     },
                 ).trim()
                 val generationMillis = System.currentTimeMillis() - generationStartedAt
+                val nativeMetrics = engine.lastMetrics()
+                val promptTokens = nativeMetrics.getOrElse(0) { 0L }
+                val outputTokens = nativeMetrics.getOrElse(1) { 0L }
+                val prefillMillis = nativeMetrics.getOrElse(2) { 0L }
+                val firstTokenMillis = nativeMetrics.getOrElse(3) { -1L }
+                val nativeGenerationMillis = nativeMetrics.getOrElse(4) { 0L }
+                val inferenceThreads = nativeMetrics.getOrElse(5) { 0L }
+                val stopReason = nativeMetrics.getOrElse(6) { 0L }
+                val tokensPerSecond = if (nativeGenerationMillis > 0L) {
+                    outputTokens * 1000.0 / nativeGenerationMillis
+                } else 0.0
+                val prefillTokensPerSecond = if (prefillMillis > 0L) {
+                    promptTokens * 1000.0 / prefillMillis
+                } else 0.0
                 require(translated.isNotBlank()) {
                     "El motor local terminó sin devolver texto. Revisa el modelo GGUF y el registro nativo."
                 }
@@ -370,8 +384,24 @@ class MainActivity : Activity() {
                     append("\nModelo: ").append(modelPath.substringAfterLast('/'))
                     append("\nLíneas de origen: ").append(selected.size)
                     append("\nCarga del modelo: ").append(loadMillis).append(" ms")
-                    append("\nGeneración: ").append(generationMillis).append(" ms")
+                    append("\nGeneración total: ").append(generationMillis).append(" ms")
                     append("\nTokens máximos: ").append(tokenBudget)
+                    append("\nTokens de entrada (prompt): ").append(promptTokens)
+                    append("\nTokens generados: ").append(outputTokens)
+                    append("\nPrefill del prompt: ").append(prefillMillis).append(" ms")
+                    append("\nVelocidad de prefill: ").append(String.format(java.util.Locale.US, "%.2f tok/s", prefillTokensPerSecond))
+                    append("\nPrimer token: ").append(firstTokenMillis).append(" ms")
+                    append("\nDecode llama.cpp: ").append(nativeGenerationMillis).append(" ms")
+                    append("\nVelocidad de generación: ").append(String.format(java.util.Locale.US, "%.2f tok/s", tokensPerSecond))
+                    append("\nHilos CPU: ").append(inferenceThreads)
+                    append("\nFinalización: ").append(
+                        when (stopReason) {
+                            1L -> "EOS del modelo"
+                            2L -> "límite de tokens alcanzado"
+                            3L -> "fallo durante decode"
+                            else -> "sin datos"
+                        }
+                    )
                     append("\n\nTraducción:\n").append(translated)
                     append("\n\nRegiones OCR:")
                     selected.forEachIndexed { index, region ->
