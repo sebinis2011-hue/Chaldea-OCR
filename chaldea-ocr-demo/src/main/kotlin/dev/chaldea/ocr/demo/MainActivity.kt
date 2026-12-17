@@ -372,6 +372,9 @@ class MainActivity : Activity() {
                 val tokensPerSecond = if (nativeGenerationMillis > 0L) {
                     outputTokens * 1000.0 / nativeGenerationMillis
                 } else 0.0
+                val prefillTokensPerSecond = if (prefillMillis > 0L) {
+                    promptTokens * 1000.0 / prefillMillis
+                } else 0.0
                 require(translated.isNotBlank()) {
                     "El motor local terminó sin devolver texto. Revisa el modelo GGUF y el registro nativo."
                 }
@@ -386,7 +389,9 @@ class MainActivity : Activity() {
                     append("\nTokens de entrada (prompt): ").append(promptTokens)
                     append("\nTokens generados: ").append(outputTokens)
                     append("\nPrefill del prompt: ").append(prefillMillis).append(" ms")
+                    append("\nVelocidad de prefill: ").append(String.format(java.util.Locale.US, "%.2f tok/s", prefillTokensPerSecond))
                     append("\nPrimer token: ").append(firstTokenMillis).append(" ms")
+                    append("\nDecode llama.cpp: ").append(nativeGenerationMillis).append(" ms")
                     append("\nVelocidad de generación: ").append(String.format(java.util.Locale.US, "%.2f tok/s", tokensPerSecond))
                     append("\nHilos CPU: ").append(inferenceThreads)
                     append("\nFinalización: ").append(
