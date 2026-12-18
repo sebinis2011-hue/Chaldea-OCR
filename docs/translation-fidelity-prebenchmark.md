@@ -1,6 +1,6 @@
 # Preprueba de fidelidad OCR y traducción
 
-Estado: **propuesta técnica / primera etapa documental**. Este documento define el contrato de evaluación antes de tocar el motor OCR, el modelo GGUF o los parámetros de inferencia. No afirma que la interfaz o la ejecución automática ya estén implementadas.
+Estado: **implementación inicial de métrica determinista**. La documentación define el contrato de evaluación. El cálculo CER ya cuenta con una implementación Kotlin y pruebas unitarias; la pantalla de comparación y el flujo completo siguen pendientes. No se ha modificado el motor OCR, el modelo GGUF ni los parámetros de inferencia.
 
 ## Objetivo
 
@@ -127,7 +127,21 @@ Los valores `null` significan “no medido”, nunca cero. Las notas y puntuacio
 
 Cuando se use una escala de 0–100, mostrar criterios y evidencia junto a la nota. No generar una puntuación global si faltan referencias. La evaluación asistida por IA es orientativa: debe citar el fragmento de origen que sustenta cada discrepancia y permitir que el usuario la corrija. No usar una IA para validar sus propias traducciones sin referencia independiente.
 
-## Criterios de aceptación para implementación
+## Implementación actual
+
+- [x] Calculadora CER determinista en Kotlin, independiente del motor OCR y del traductor.
+- [x] Normalización Unicode NFC y comparación por puntos de código, para no contar emojis u otros caracteres suplementarios como dos unidades UTF-16.
+- [x] Casos unitarios para coincidencia, inserción, eliminación, sustitución, japonés con Unicode descompuesto, caracteres suplementarios, espacios y referencia vacía.
+- [ ] Pantalla para seleccionar una captura y mostrar imagen, regiones OCR, texto reconocido y traducción.
+- [ ] Campos editables para transcripción y traducción de referencia.
+- [ ] Integración de CER con el flujo de comparación.
+- [ ] WER con tokenizador identificado.
+- [ ] Exportación voluntaria JSON/CSV.
+- [ ] Pruebas instrumentadas y verificación física en el Vivo.
+
+La calculadora CER devuelve una tasa nula cuando la referencia está vacía, en vez de mostrar un porcentaje engañoso. Conserva espacios y puntuación, por lo que las dos transcripciones deben seguir la misma política de preparación. Esta implementación no mide fidelidad semántica de traducción.
+
+## Criterios de aceptación para la implementación completa
 
 - [ ] El usuario puede seleccionar una imagen de prueba sin activar captura continua ni overlay.
 - [ ] Se conserva la imagen original localmente y se asocia mediante hash con la salida OCR/traducción.
@@ -138,10 +152,7 @@ Cuando se use una escala de 0–100, mostrar criterios y evidencia junto a la no
 - [ ] Cada discrepancia puede clasificarse por etapa (OCR, orden, traducción, contexto/glosario).
 - [ ] Se registran configuración y latencias sin modificar los valores del motor.
 - [ ] Exportar datos/imágenes requiere acción explícita y no sube contenido a servicios externos.
-- [ ] Pruebas unitarias cubren CER, normalización Unicode, valores ausentes y clasificación.
 - [ ] Prueba instrumentada valida el flujo con al menos una muestra japonesa y una inglesa.
 - [ ] La compilación y la prueba en el Vivo se verifican antes de declarar la función terminada.
 
-## Alcance de la primera implementación
-
-Implementar primero la comparación manual y las métricas deterministas OCR. La revisión semántica asistida se añade después como herramienta opcional de análisis, sin introducir APIs de pago, red, nuevos modelos ni cambios a Index-Translate-2B. El benchmark de CPU existente sigue siendo independiente y sus resultados (2 hilos, 6.77 tok/s mediana en la prueba reportada) se conservan como línea base, no como puntuación de calidad.
+La siguiente etapa debe conectar esta calculadora a una pantalla real de comparación, después de verificar el árbol y la estructura actual del módulo demo. El benchmark de CPU existente sigue siendo independiente y sus resultados (2 hilos, 6.77 tok/s mediana en la prueba reportada) se conservan como línea base, no como puntuación de calidad.
