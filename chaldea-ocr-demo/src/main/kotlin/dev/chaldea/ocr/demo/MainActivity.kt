@@ -746,6 +746,11 @@ class MainActivity : Activity() {
             putExtra(FidelityReviewActivity.EXTRA_IMAGE_SHA256, lastImageSha256)
             putExtra(FidelityReviewActivity.EXTRA_OCR_TEXT, ocrText)
             putExtra(FidelityReviewActivity.EXTRA_TRANSLATION, lastTranslation)
+            putExtra(FidelityReviewActivity.EXTRA_OCR_ENGINE, result.engineId)
+            putExtra(
+                FidelityReviewActivity.EXTRA_TRANSLATOR_MODEL,
+                selectedModelPath?.substringAfterLast('/') ?: "",
+            )
         })
     }
 
