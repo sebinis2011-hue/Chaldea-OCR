@@ -38,6 +38,7 @@ class FidelityReviewActivity : Activity() {
     private var imageSha256: String = ""
     private var sourceOcr: String = ""
     private var translationOutput: String = ""
+    private var translationInput: String = ""
     private var ocrEngineId: String = ""
     private var translatorModelName: String = ""
 
@@ -47,6 +48,7 @@ class FidelityReviewActivity : Activity() {
         imageSha256 = intent.getStringExtra(EXTRA_IMAGE_SHA256).orEmpty()
         sourceOcr = intent.getStringExtra(EXTRA_OCR_TEXT).orEmpty()
         translationOutput = intent.getStringExtra(EXTRA_TRANSLATION).orEmpty()
+        translationInput = intent.getStringExtra(EXTRA_TRANSLATION_INPUT).orEmpty()
         ocrEngineId = intent.getStringExtra(EXTRA_OCR_ENGINE).orEmpty()
         translatorModelName = intent.getStringExtra(EXTRA_TRANSLATOR_MODEL).orEmpty()
 
@@ -100,19 +102,24 @@ class FidelityReviewActivity : Activity() {
         )
         content.addView(sourceReference)
 
-        content.addView(sectionTitle("3. Traducción generada por Index-Translate"))
+        content.addView(sectionTitle("3. Texto OCR enviado realmente al traductor"))
+        content.addView(readOnlyText(
+            translationInput.ifBlank { "Todavía no se ha ejecutado una traducción." }
+        ))
+
+        content.addView(sectionTitle("4. Traducción generada por Index-Translate"))
         content.addView(readOnlyText(
             translationOutput.ifBlank { "Todavía no hay traducción. Vuelve a la pantalla principal e importa un GGUF para traducir." }
         ))
 
-        content.addView(sectionTitle("4. Traducción española de referencia"))
+        content.addView(sectionTitle("5. Traducción española de referencia"))
         translationReference = editField(
             hint = "Escribe una traducción fiable e independiente para comparar el significado.",
             initial = savedInstanceState?.getString(STATE_TRANSLATION_REFERENCE).orEmpty(),
         )
         content.addView(translationReference)
 
-        content.addView(sectionTitle("5. Diagnóstico de la discrepancia"))
+        content.addView(sectionTitle("6. Diagnóstico de la discrepancia"))
         errorClass = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@FidelityReviewActivity,
@@ -215,6 +222,7 @@ class FidelityReviewActivity : Activity() {
                 .put("target_language", "es-419")
                 .put("source_reference", reference)
                 .put("ocr_output", sourceOcr)
+                .put("translation_input", translationInput)
                 .put("translation_reference_es", translationReference.text.toString())
                 .put("translation_output_es", translationOutput)
                 .put("engine", JSONObject()
@@ -299,6 +307,7 @@ class FidelityReviewActivity : Activity() {
         const val EXTRA_IMAGE_SHA256 = "fidelity.image_sha256"
         const val EXTRA_OCR_TEXT = "fidelity.ocr_text"
         const val EXTRA_TRANSLATION = "fidelity.translation"
+        const val EXTRA_TRANSLATION_INPUT = "fidelity.translation_input"
         const val EXTRA_OCR_ENGINE = "fidelity.ocr_engine"
         const val EXTRA_TRANSLATOR_MODEL = "fidelity.translator_model"
         private const val REQUEST_EXPORT = 51
