@@ -256,6 +256,11 @@ class MainActivity : Activity() {
         if (requestCode != PICK_IMAGE) return
         if (!modelsReady || destroyed) return
         chooseButton.isEnabled = false
+        fidelityButton.isEnabled = false
+        lastOcrResult = null
+        lastTranslation = ""
+        translateButton.isEnabled = false
+        benchmarkButton.isEnabled = false
         status.text = "Reconociendo texto japonés e inglés…"
         worker.execute {
             var bitmap: Bitmap? = null
@@ -735,7 +740,7 @@ class MainActivity : Activity() {
             status.text = "No se encontró la captura guardada para revisar."
             return
         }
-        val ocrText = result.regions.joinToString("\\n") { it.text }
+        val ocrText = result.regions.joinToString("\n") { it.text }
         startActivity(Intent(this, FidelityReviewActivity::class.java).apply {
             putExtra(FidelityReviewActivity.EXTRA_IMAGE_PATH, image.absolutePath)
             putExtra(FidelityReviewActivity.EXTRA_IMAGE_SHA256, lastImageSha256)
