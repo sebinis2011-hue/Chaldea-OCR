@@ -371,6 +371,19 @@ jobs:
               --prerelease
           fi
 
+      - name: Upload installable APK and OCR AARs for feature-branch testing
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feature/translation-fidelity-prebenchmark'
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-ocr-fidelity-${{ github.sha }}
+          path: |
+            dist/chaldea-ocr-demo-release.apk
+            dist/chaldea-ocr-paddle-debug.aar
+            dist/chaldea-ocr-debug.aar
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.
       - name: Run Android instrumentation tests (manual dispatch)
