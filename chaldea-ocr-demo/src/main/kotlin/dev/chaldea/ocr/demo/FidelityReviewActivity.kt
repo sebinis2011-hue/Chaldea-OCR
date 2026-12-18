@@ -31,12 +31,15 @@ class FidelityReviewActivity : Activity() {
     private lateinit var translationReference: EditText
     private lateinit var reviewerNotes: EditText
     private lateinit var errorClass: Spinner
+    private lateinit var sourceLanguage: Spinner
     private lateinit var cerResult: TextView
 
     private var imagePath: String = ""
     private var imageSha256: String = ""
     private var sourceOcr: String = ""
     private var translationOutput: String = ""
+    private var ocrEngineId: String = ""
+    private var translatorModelName: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +47,8 @@ class FidelityReviewActivity : Activity() {
         imageSha256 = intent.getStringExtra(EXTRA_IMAGE_SHA256).orEmpty()
         sourceOcr = intent.getStringExtra(EXTRA_OCR_TEXT).orEmpty()
         translationOutput = intent.getStringExtra(EXTRA_TRANSLATION).orEmpty()
+        ocrEngineId = intent.getStringExtra(EXTRA_OCR_ENGINE).orEmpty()
+        translatorModelName = intent.getStringExtra(EXTRA_TRANSLATOR_MODEL).orEmpty()
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -74,7 +79,18 @@ class FidelityReviewActivity : Activity() {
         else preview.contentDescription = "No se pudo cargar la captura original."
         content.addView(preview)
 
-        content.addView(sectionTitle("1. Texto japonés reconocido por OCR"))
+        content.addView(sectionTitle("Idioma del texto de origen"))
+        sourceLanguage = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@FidelityReviewActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Japonés (ja)", "Inglés (en)"),
+            )
+            setSelection(savedInstanceState?.getInt(STATE_SOURCE_LANGUAGE) ?: 0)
+        }
+        content.addView(sourceLanguage)
+
+        content.addView(sectionTitle("1. Texto reconocido por OCR"))
         content.addView(readOnlyText(sourceOcr.ifBlank { "(OCR no devolvió texto.)" }))
 
         content.addView(sectionTitle("2. Tu transcripción de referencia"))
@@ -195,15 +211,15 @@ class FidelityReviewActivity : Activity() {
                 .put("schema_version", 1)
                 .put("created_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date()))
                 .put("image_sha256", imageSha256)
-                .put("source_language", "ja")
+                .put("source_language", if (sourceLanguage.selectedItemPosition == 1) "en" else "ja")
                 .put("target_language", "es-419")
                 .put("source_reference", reference)
                 .put("ocr_output", sourceOcr)
                 .put("translation_reference_es", translationReference.text.toString())
                 .put("translation_output_es", translationOutput)
                 .put("engine", JSONObject()
-                    .put("ocr", "pp-ocrv6-small")
-                    .put("translator", "Index-Translate-2B (modelo local seleccionado por el usuario)"))
+                    .put("ocr", ocrEngineId.ifBlank { "unknown" })
+                    .put("translator_model", translatorModelName.ifBlank { JSONObject.NULL }))
                 .put("metrics", JSONObject()
                     .put("ocr_cer", metric?.rate ?: JSONObject.NULL)
                     .put("ocr_cer_percent", metric?.percentage ?: JSONObject.NULL)
@@ -231,6 +247,7 @@ class FidelityReviewActivity : Activity() {
         outState.putString(STATE_TRANSLATION_REFERENCE, translationReference.text.toString())
         outState.putString(STATE_NOTES, reviewerNotes.text.toString())
         outState.putInt(STATE_ERROR_CLASS, errorClass.selectedItemPosition)
+        outState.putInt(STATE_SOURCE_LANGUAGE, sourceLanguage.selectedItemPosition)
         super.onSaveInstanceState(outState)
     }
 
@@ -282,10 +299,13 @@ class FidelityReviewActivity : Activity() {
         const val EXTRA_IMAGE_SHA256 = "fidelity.image_sha256"
         const val EXTRA_OCR_TEXT = "fidelity.ocr_text"
         const val EXTRA_TRANSLATION = "fidelity.translation"
+        const val EXTRA_OCR_ENGINE = "fidelity.ocr_engine"
+        const val EXTRA_TRANSLATOR_MODEL = "fidelity.translator_model"
         private const val REQUEST_EXPORT = 51
         private const val STATE_SOURCE_REFERENCE = "fidelity.source_reference"
         private const val STATE_TRANSLATION_REFERENCE = "fidelity.translation_reference"
         private const val STATE_NOTES = "fidelity.notes"
         private const val STATE_ERROR_CLASS = "fidelity.error_class"
+        private const val STATE_SOURCE_LANGUAGE = "fidelity.source_language"
     }
 }
