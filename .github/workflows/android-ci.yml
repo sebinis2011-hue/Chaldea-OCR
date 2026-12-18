@@ -11,6 +11,9 @@ concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Build and test steps only need read access. The release step uses a
+# fine-grained PAT because this branch changes .github/workflows and GitHub
+# does not allow GITHUB_TOKEN to create a release for that target commit.
 permissions:
   contents: read
 
@@ -175,8 +178,6 @@ jobs:
           required_abis = {"arm64-v8a", "x86_64"}
 
           def inspect_entry(archive, entry, label):
-              # memfd keeps the temporary ELF in memory instead of exhausting
-              # the runner's nearly-full workspace filesystem.
               fd = os.memfd_create("chaldea-elf")
               try:
                   with archive.open(entry) as source:
@@ -349,15 +350,19 @@ jobs:
           mv chaldea-ocr/build/outputs/aar/chaldea-ocr-debug.aar dist/
           (cd dist && sha256sum *.apk *.aar > SHA256SUMS.txt)
 
-      # GitHub Actions artifact storage is quota-limited. Publish distributable
-      # binaries as a GitHub Pre-release asset instead of Actions artifacts.
+      # Actions artifact storage is quota-limited. The fine-grained token is
+      # needed because this release tag targets a commit that changes workflows.
       - name: Publish installable APK and library AARs as GitHub Pre-release
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/ci/artifact-quota-resilience'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CHALDEA_RELEASE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::Missing CHALDEA_RELEASE_TOKEN. Add a fine-grained PAT with Contents: write and Workflows: write for this repository."
+            exit 1
+          fi
           TAG="ci-${GITHUB_SHA:0:12}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
@@ -370,7 +375,6 @@ jobs:
               --prerelease
           fi
 
-
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.
       - name: Run Android instrumentation tests (manual dispatch)
@@ -380,7 +384,6 @@ jobs:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
-          # Android Test Device images are trimmed for instrumentation and reduce emulator startup overhead.
           target: google_atd
           arch: x86_64
           disk-size: 4G
