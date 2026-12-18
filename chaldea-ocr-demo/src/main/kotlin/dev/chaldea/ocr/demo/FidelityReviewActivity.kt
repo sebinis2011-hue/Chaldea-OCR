@@ -148,7 +148,7 @@ class FidelityReviewActivity : Activity() {
         }
         content.addView(cerResult)
         content.addView(TextView(this).apply {
-            text = "WER no se calcula para japonés en esta versión: requiere un tokenizador japonés identificado y versionado. La fidelidad semántica de la traducción se revisa manualmente con la referencia independiente; no se inventa una nota automática."
+            text = "WER no se calcula en esta versión: requiere un tokenizador identificado y versionado para el idioma de origen. La fidelidad semántica de la traducción se revisa manualmente con la referencia independiente; no se inventa una nota automática."
             textSize = 13f
             setPadding(0, dp(4), 0, dp(12))
         })
@@ -219,7 +219,7 @@ class FidelityReviewActivity : Activity() {
                 .put("translation_output_es", translationOutput)
                 .put("engine", JSONObject()
                     .put("ocr", ocrEngineId.ifBlank { "unknown" })
-                    .put("translator_model", translatorModelName.ifBlank { JSONObject.NULL }))
+                    .put("translator_model", if (translatorModelName.isBlank()) JSONObject.NULL else translatorModelName))
                 .put("metrics", JSONObject()
                     .put("ocr_cer", metric?.rate ?: JSONObject.NULL)
                     .put("ocr_cer_percent", metric?.percentage ?: JSONObject.NULL)
