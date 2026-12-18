@@ -108,13 +108,15 @@ class MainActivity : Activity() {
         root.addView(translateButton)
         root.addView(benchmarkButton)
         root.addView(fidelityButton)
-        val scroll = ScrollView(this)
-        scroll.addView(output)
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
-        )
-        setContentView(root)
+        root.addView(output)
+        // Keep every action reachable on short Android screens. The previous
+        // layout scrolled only the report, which could push the new review
+        // action below the visible area on compact devices.
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(root)
+        }
+        setContentView(scroll)
 
         selectedModelPath = modelStore.selectedModelPath()
         status.text = if (selectedModelPath == null) {
