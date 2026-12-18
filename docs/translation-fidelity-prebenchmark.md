@@ -132,12 +132,15 @@ Cuando se use una escala de 0–100, mostrar criterios y evidencia junto a la no
 - [x] Calculadora CER determinista en Kotlin, independiente del motor OCR y del traductor.
 - [x] Normalización Unicode NFC y comparación por puntos de código, para no contar emojis u otros caracteres suplementarios como dos unidades UTF-16.
 - [x] Casos unitarios para coincidencia, inserción, eliminación, sustitución, japonés con Unicode descompuesto, caracteres suplementarios, espacios y referencia vacía.
-- [ ] Pantalla para seleccionar una captura y mostrar imagen, regiones OCR, texto reconocido y traducción.
-- [ ] Campos editables para transcripción y traducción de referencia.
-- [ ] Integración de CER con el flujo de comparación.
-- [ ] WER con tokenizador identificado.
-- [ ] Exportación voluntaria JSON/CSV.
-- [ ] Pruebas instrumentadas y verificación física en el Vivo.
+- [x] Pantalla Android de revisión con vista de la captura original, texto OCR, traducción generada y referencias editables.
+- [x] Integración de la pantalla con el flujo OCR y la traducción local.
+- [x] Cálculo CER desde la pantalla de revisión.
+- [x] Clasificación manual de discrepancias y notas del revisor.
+- [x] Exportación JSON explícita mediante el selector de documentos de Android, sin adjuntar la captura ni transmitirla.
+- [x] Copia privada de la imagen de origen con límite de 32 MiB y SHA-256 de los bytes originales.
+- [ ] WER con tokenizador japonés identificado y versionado.
+- [ ] Pruebas instrumentadas del flujo completo y verificación física en el Vivo.
+- [ ] CI debe compilar y ejecutar todas las pruebas de esta rama antes de considerar la implementación validada.
 
 La calculadora CER devuelve una tasa nula cuando la referencia está vacía, en vez de mostrar un porcentaje engañoso. Conserva espacios y puntuación, por lo que las dos transcripciones deben seguir la misma política de preparación. Esta implementación no mide fidelidad semántica de traducción.
 
@@ -155,4 +158,4 @@ La calculadora CER devuelve una tasa nula cuando la referencia está vacía, en 
 - [ ] Prueba instrumentada valida el flujo con al menos una muestra japonesa y una inglesa.
 - [ ] La compilación y la prueba en el Vivo se verifican antes de declarar la función terminada.
 
-La siguiente etapa debe conectar esta calculadora a una pantalla real de comparación, después de verificar el árbol y la estructura actual del módulo demo. El benchmark de CPU existente sigue siendo independiente y sus resultados (2 hilos, 6.77 tok/s mediana en la prueba reportada) se conservan como línea base, no como puntuación de calidad.
+La pantalla de comparación ya está conectada al módulo demo. El benchmark de CPU existente sigue siendo independiente y sus resultados (2 hilos, 6.77 tok/s mediana en la prueba reportada) se conservan como línea base, no como puntuación de calidad.
