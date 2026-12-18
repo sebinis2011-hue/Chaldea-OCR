@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private var lastImageFile: File? = null
     private var lastImageSha256: String = ""
     @Volatile private var lastTranslation: String = ""
+    @Volatile private var lastTranslationSource: String = ""
     private val modelStore by lazy { GgufModelStore(this) }
     private var localEngine: NativeLlamaEngine? = null
     @Volatile private var selectedModelPath: String? = null
@@ -259,6 +260,7 @@ class MainActivity : Activity() {
         fidelityButton.isEnabled = false
         lastOcrResult = null
         lastTranslation = ""
+        lastTranslationSource = ""
         translateButton.isEnabled = false
         benchmarkButton.isEnabled = false
         status.text = "Reconociendo texto japonés e inglés…"
@@ -363,6 +365,7 @@ class MainActivity : Activity() {
                     glossary = glossary,
                     contentType = TranslationContentType.DIALOGUE,
                 )
+                lastTranslationSource = numberedSource
                 val sourceCharacters = numberedSource.codePointCount(0, numberedSource.length)
                 val tokenBudget = (sourceCharacters * 1.2 + selected.size * 10 + 32)
                     .toInt().coerceIn(96, MAX_BATCH_OUTPUT_TOKENS)
@@ -746,6 +749,7 @@ class MainActivity : Activity() {
             putExtra(FidelityReviewActivity.EXTRA_IMAGE_SHA256, lastImageSha256)
             putExtra(FidelityReviewActivity.EXTRA_OCR_TEXT, ocrText)
             putExtra(FidelityReviewActivity.EXTRA_TRANSLATION, lastTranslation)
+            putExtra(FidelityReviewActivity.EXTRA_TRANSLATION_INPUT, lastTranslationSource)
             putExtra(FidelityReviewActivity.EXTRA_OCR_ENGINE, result.engineId)
             putExtra(
                 FidelityReviewActivity.EXTRA_TRANSLATOR_MODEL,
