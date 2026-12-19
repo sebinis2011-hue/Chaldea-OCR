@@ -337,8 +337,10 @@ class MainActivity : Activity() {
             captureButton.isEnabled = true
             status.text = "Captura activa. Solo se analiza la región inferior cuando cambia."
         } catch (error: Exception) {
+            stopService(Intent(this, ScreenCaptureService::class.java))
             status.text = "No se pudo iniciar la captura: " + (error.message ?: error.javaClass.simpleName)
             captureButton.text = "Iniciar captura continua"
+            captureButton.isEnabled = modelsReady
         }
     }
 
