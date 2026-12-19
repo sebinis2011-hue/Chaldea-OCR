@@ -123,11 +123,7 @@ class ScreenCaptureService : Service() {
         worker = Handler(workerThread!!.looper)
         val projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = projectionManager.getMediaProjection(resultCode, resultData).also { media ->
-            media.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopCapture("Android detuvo la proyección.")
-                }
-            }, worker)
+            media.registerCallback(projectionCallback, worker)
         }
         reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 3)
         reader!!.setOnImageAvailableListener({ source -> consumeLatest(source) }, worker)
@@ -237,7 +233,10 @@ class ScreenCaptureService : Service() {
 
     private fun stopForegroundCompat() {
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
-        else @Suppress("DEPRECATION") stopForeground(true)
+        else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
     }
 
     override fun onDestroy() {
