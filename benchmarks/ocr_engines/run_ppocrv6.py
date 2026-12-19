@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
-"""Run the upstream PP-OCRv6 Manga ONNX/OpenVINO example over a fixture folder.
-
-Download examples/onnx_openvino.py from the pinned upstream revision first.
-This intentionally delegates detection, DB post-processing and CTC decoding
-to the upstream implementation instead of silently substituting another OCR.
-"""
+"""Run the upstream PP-OCRv6 Manga ONNX/OpenVINO example over a fixture folder."""
 from __future__ import annotations
 import argparse, json, re, subprocess, sys, time
 from pathlib import Path
 
-LINE = re.compile(r"^Line\\s+\\d+\\s+at\\s+\\((\\d+),\\s*(\\d+)\\):\\s*(.*)$")
+LINE = re.compile(r"^Line\s+\d+\s+at\s+\((\d+),\s*(\d+)\):\s*(.*)$")
 
 def main():
     p = argparse.ArgumentParser()
