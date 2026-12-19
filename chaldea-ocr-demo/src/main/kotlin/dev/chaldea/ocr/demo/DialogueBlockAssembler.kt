@@ -17,7 +17,7 @@ object DialogueBlockAssembler {
     )
 
     private data class Line(val regions: MutableList<TextRegion>) {
-        val bounds: TextBounds get() = union(regions.map { it.bounds })
+        val bounds: TextBounds get() = DialogueBlockAssembler.union(regions.map { it.bounds })
         val height: Int get() = bounds.height
     }
 
