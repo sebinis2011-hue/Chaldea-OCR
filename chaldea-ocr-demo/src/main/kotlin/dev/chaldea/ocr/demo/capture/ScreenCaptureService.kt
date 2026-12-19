@@ -242,6 +242,10 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture(reason: String) {
+        if (stopped.get()) {
+            stopCaptureOnCaptureThread(reason)
+            return
+        }
         val handler = worker
         if (handler != null && Looper.myLooper() != handler.looper) {
             handler.post { stopCaptureOnCaptureThread(reason) }
