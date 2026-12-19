@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -52,19 +53,22 @@ class ScreenCaptureService : Service() {
             else stopCapture("Detenida por el usuario.")
         }
         fun showTranslation(blocks: List<TranslatedBlock>) {
-            if (!Settings.canDrawOverlays(this@ScreenCaptureService)) return
-            val panel = overlay ?: FloatingTranslationOverlay(
-                this@ScreenCaptureService,
-                getSystemService(WINDOW_SERVICE) as WindowManager,
-            ).also { overlay = it }
-            runCatching { panel.show(blocks) }
+            mainHandler.post {
+                if (!Settings.canDrawOverlays(this@ScreenCaptureService)) return@post
+                val panel = overlay ?: FloatingTranslationOverlay(
+                    this@ScreenCaptureService,
+                    getSystemService(WINDOW_SERVICE) as WindowManager,
+                ).also { overlay = it }
+                runCatching { panel.show(blocks) }
+            }
         }
-        fun hideTranslation() { overlay?.hide() }
-        fun closeOverlay() { overlay?.close(); overlay = null }
+        fun hideTranslation() { mainHandler.post { overlay?.hide() } }
+        fun closeOverlay() { mainHandler.post { overlay?.close(); overlay = null } }
         fun isOverlayPaused(): Boolean = overlay?.isPaused() == true
     }
 
     private val binder = LocalBinder()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val stopped = AtomicBoolean(true)
     @Volatile private var listener: FrameListener? = null
     private var projection: MediaProjection? = null
@@ -73,7 +77,7 @@ class ScreenCaptureService : Service() {
     private var workerThread: HandlerThread? = null
     private var worker: Handler? = null
     private var gate = FrameChangeGate()
-    private var overlay: FloatingTranslationOverlay? = null
+    @Volatile private var overlay: FloatingTranslationOverlay? = null
     private var screenWidth = 0
     private var screenHeight = 0
     private var densityDpi = 0
@@ -248,8 +252,10 @@ class ScreenCaptureService : Service() {
         try { projection?.stop() } catch (_: Exception) {}
         projection = null
         gate.reset()
-        runCatching { overlay?.close() }
-        overlay = null
+        mainHandler.post {
+            runCatching { overlay?.close() }
+            overlay = null
+        }
         runCatching { listener?.onCaptureStopped(reason) }
         stopForegroundCompat()
         stopSelf()
