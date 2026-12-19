@@ -41,7 +41,11 @@ class ScreenCaptureService : Service() {
 
     inner class LocalBinder : Binder() {
         fun setListener(value: FrameListener?) { listener = value }
-        fun stop() { stopCapture("Detenida por el usuario.") }
+        fun stop() {
+            val handler = worker
+            if (handler != null) handler.post { stopCapture("Detenida por el usuario.") }
+            else stopCapture("Detenida por el usuario.")
+        }
     }
 
     private val binder = LocalBinder()
@@ -159,7 +163,7 @@ class ScreenCaptureService : Service() {
             listener?.onFrame(delivered, SystemClock.elapsedRealtime(), screenWidth, screenHeight)
                 ?: delivered.recycle()
         } catch (error: Exception) {
-            listener?.onCaptureStopped("Error al leer un fotograma: ${error.message ?: error.javaClass.simpleName}")
+            stopCapture("Error al leer un fotograma: ${error.message ?: error.javaClass.simpleName}")
         } finally {
             bitmap?.recycle()
             image?.close()
