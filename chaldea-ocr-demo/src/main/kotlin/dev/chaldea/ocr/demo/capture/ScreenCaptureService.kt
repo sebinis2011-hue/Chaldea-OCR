@@ -129,7 +129,7 @@ class ScreenCaptureService : Service() {
         projection = projectionManager.getMediaProjection(resultCode, resultData).also { media ->
             media.registerCallback(projectionCallback, worker)
         }
-        reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 3)
+        reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
         reader!!.setOnImageAvailableListener({ source -> consumeLatest(source) }, worker)
         virtualDisplay = projection!!.createVirtualDisplay(
             "ChaldeaOCR",
@@ -233,6 +233,28 @@ class ScreenCaptureService : Service() {
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() { stopCapture("Android detuvo la proyección.") }
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            if (Build.VERSION.SDK_INT < 34 || width <= 0 || height <= 0) return
+            worker?.post {
+                if (stopped.get() || (width == screenWidth && height == screenHeight)) return@post
+                try {
+                    val replacement = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+                    replacement.setOnImageAvailableListener({ source -> consumeLatest(source) }, worker)
+                    virtualDisplay?.resize(width, height, densityDpi)
+                    virtualDisplay?.setSurface(replacement.surface)
+                    val previous = reader
+                    reader = replacement
+                    previous?.setOnImageAvailableListener(null, null)
+                    previous?.close()
+                    screenWidth = width
+                    screenHeight = height
+                    gate.reset()
+                } catch (error: Exception) {
+                    stopCapture("No se pudo adaptar el tamaño de captura: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+        }
     }
 
     private fun stopForegroundCompat() {
