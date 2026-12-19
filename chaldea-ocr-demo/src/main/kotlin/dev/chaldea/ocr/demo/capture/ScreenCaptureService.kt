@@ -20,7 +20,9 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.DisplayMetrics
+import dev.chaldea.ocr.demo.TranslatedBlock
 import android.view.WindowManager
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
@@ -35,7 +37,7 @@ import kotlin.math.max
  */
 class ScreenCaptureService : Service() {
     interface FrameListener {
-        fun onFrame(bitmap: Bitmap, capturedAtMillis: Long, screenWidth: Int, screenHeight: Int)
+        fun onFrame(bitmap: Bitmap, capturedAtMillis: Long, screenWidth: Int, screenHeight: Int, roiLeft: Int, roiTop: Int)
         fun onCaptureStopped(reason: String)
     }
 
@@ -49,6 +51,17 @@ class ScreenCaptureService : Service() {
             if (handler != null) handler.post { stopCapture("Detenida por el usuario.") }
             else stopCapture("Detenida por el usuario.")
         }
+        fun showTranslation(blocks: List<TranslatedBlock>) {
+            if (!Settings.canDrawOverlays(this@ScreenCaptureService)) return
+            val panel = overlay ?: FloatingTranslationOverlay(
+                this@ScreenCaptureService,
+                getSystemService(WINDOW_SERVICE) as WindowManager,
+            ).also { overlay = it }
+            runCatching { panel.show(blocks) }
+        }
+        fun hideTranslation() { overlay?.hide() }
+        fun closeOverlay() { overlay?.close(); overlay = null }
+        fun isOverlayPaused(): Boolean = overlay?.isPaused() == true
     }
 
     private val binder = LocalBinder()
@@ -60,6 +73,7 @@ class ScreenCaptureService : Service() {
     private var workerThread: HandlerThread? = null
     private var worker: Handler? = null
     private var gate = FrameChangeGate()
+    private var overlay: FloatingTranslationOverlay? = null
     private var screenWidth = 0
     private var screenHeight = 0
     private var densityDpi = 0
@@ -154,8 +168,8 @@ class ScreenCaptureService : Service() {
             image = source.acquireLatestImage() ?: return
             val plane = image.planes.firstOrNull() ?: return
             val buffer = plane.buffer
-            val roiLeft = screenWidth / 10
-            val roiTop = (screenHeight * 0.58f).toInt().coerceIn(0, screenHeight - 1)
+            val roiLeft = (screenWidth / 10)
+            val roiTop = (screenHeight * ROI_TOP_RATIO).toInt().coerceIn(0, screenHeight - 1)
             val roiWidth = max(1, screenWidth - roiLeft * 2)
             val roiHeight = max(1, screenHeight - roiTop)
             val samples = sampleLuminance(buffer, plane.rowStride, plane.pixelStride, roiLeft, roiTop, roiWidth, roiHeight)
@@ -167,7 +181,7 @@ class ScreenCaptureService : Service() {
                 delivered.recycle()
                 bitmap = null
             } else {
-                target.onFrame(delivered, SystemClock.elapsedRealtime(), screenWidth, screenHeight)
+                target.onFrame(delivered, SystemClock.elapsedRealtime(), screenWidth, screenHeight, roiLeft, roiTop)
                 bitmap = null
             }
         } catch (error: Exception) {
@@ -234,6 +248,8 @@ class ScreenCaptureService : Service() {
         try { projection?.stop() } catch (_: Exception) {}
         projection = null
         gate.reset()
+        runCatching { overlay?.close() }
+        overlay = null
         runCatching { listener?.onCaptureStopped(reason) }
         stopForegroundCompat()
         stopSelf()
@@ -286,6 +302,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "dev.chaldea.ocr.demo.capture.RESULT_DATA"
         private const val CHANNEL_ID = "chaldea_screen_capture"
         private const val NOTIFICATION_ID = 8201
+        private const val ROI_TOP_RATIO = 0.58f
         private const val SAMPLE_COLUMNS = 12
         private const val SAMPLE_ROWS = 8
     }
