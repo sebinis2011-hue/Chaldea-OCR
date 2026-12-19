@@ -49,15 +49,14 @@ class MainActivity : Activity() {
     private var captureBound = false
     private val captureOcrRunning = AtomicBoolean(false)
     private val pendingCaptureFrame = AtomicReference<Bitmap?>(null)
+    private val captureLock = Any()
     private val captureConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ScreenCaptureService.LocalBinder ?: return
             captureService = binder
             binder.setListener(object : ScreenCaptureService.FrameListener {
                 override fun onFrame(bitmap: Bitmap, capturedAtMillis: Long, screenWidth: Int, screenHeight: Int) {
-                    if (destroyed) { bitmap.recycle(); return }
-                    pendingCaptureFrame.getAndSet(bitmap)?.recycle()
-                    if (captureOcrRunning.compareAndSet(false, true)) worker.execute { drainCaptureFrames() }
+                    enqueueCaptureFrame(bitmap)
                 }
                 override fun onCaptureStopped(reason: String) {
                     postUi {
@@ -345,6 +344,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun enqueueCaptureFrame(bitmap: Bitmap) {
+        synchronized(captureLock) {
+            if (destroyed) {
+                bitmap.recycle()
+                return
+            }
+            pendingCaptureFrame.getAndSet(bitmap)?.recycle()
+            if (captureOcrRunning.compareAndSet(false, true)) {
+                runCatching { worker.execute { drainCaptureFrames() } }
+                    .onFailure {
+                        captureOcrRunning.set(false)
+                        pendingCaptureFrame.getAndSet(null)?.recycle()
+                    }
+            }
+        }
+    }
+
     private fun drainCaptureFrames() {
         try {
             while (!destroyed) {
@@ -377,7 +393,11 @@ class MainActivity : Activity() {
         } finally {
             captureOcrRunning.set(false)
             if (!destroyed && pendingCaptureFrame.get() != null && captureOcrRunning.compareAndSet(false, true)) {
-                worker.execute { drainCaptureFrames() }
+                runCatching { worker.execute { drainCaptureFrames() } }
+                    .onFailure {
+                        captureOcrRunning.set(false)
+                        pendingCaptureFrame.getAndSet(null)?.recycle()
+                    }
             }
         }
     }
@@ -473,8 +493,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        destroyed = true
-        pendingCaptureFrame.getAndSet(null)?.recycle()
+        synchronized(captureLock) {
+            destroyed = true
+            pendingCaptureFrame.getAndSet(null)?.recycle()
+        }
         captureService?.setListener(null)
         captureService?.stop()
         stopService(Intent(this, ScreenCaptureService::class.java))
