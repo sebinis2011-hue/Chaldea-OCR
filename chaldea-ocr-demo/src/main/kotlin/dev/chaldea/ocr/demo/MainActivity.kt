@@ -159,6 +159,8 @@ class MainActivity : Activity() {
                 if (!autoTranslateEnabled) {
                     pendingTranslation.set(null)
                     pendingTranslationFuture?.cancel(false)
+                    lastScheduledFingerprint = ""
+                    lastTranslatedFingerprint = ""
                     captureService?.hideTranslation()
                 } else if (captureBound) {
                     lastOcrResult?.let(::scheduleAutomaticTranslation)
@@ -541,10 +543,10 @@ class MainActivity : Activity() {
             val request = pendingTranslation.getAndSet(null) ?: return@schedule
             try {
                 val translated = ChaldeaTranslatorClient().translateDetailed(request.result, key)
-                if (request.fingerprint == lastScheduledFingerprint) {
+                if (autoTranslateEnabled && request.fingerprint == lastScheduledFingerprint) {
                     lastTranslatedFingerprint = request.fingerprint
                     postUi {
-                        if (request.fingerprint == lastScheduledFingerprint) {
+                        if (autoTranslateEnabled && request.fingerprint == lastScheduledFingerprint) {
                             captureService?.showTranslation(translated)
                             status.text = "Traducción actualizada · ${translated.size} bloques."
                         }
