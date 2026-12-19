@@ -2,6 +2,7 @@
 """Create deterministic synthetic dialogue panels with exact OCR ground truth."""
 from __future__ import annotations
 import json
+import os
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -31,7 +32,9 @@ def main():
     ])
     latin_font = ImageFont.truetype(latin_path, 25) if latin_path else ImageFont.load_default()
     # Japanese fixtures are only emitted when a Japanese-capable font exists.
+    termux_prefix = os.environ.get("PREFIX", "")
     jp_path = find_font([
+        str(Path(termux_prefix) / "share/fonts/OTC/NotoSansCJK-Regular.ttc") if termux_prefix else "",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
