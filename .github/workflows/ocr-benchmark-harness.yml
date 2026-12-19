@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test/ocr-engine-comparison
+      - feature/visual-novel-illustration-ocr
   pull_request:
     branches:
       - feature/fgo-event-dialogue-profile
@@ -45,7 +46,11 @@ jobs:
             benchmarks/ocr_engines/run_meiki.py \
             benchmarks/ocr_engines/run_ppocrv6.py \
             benchmarks/ocr_engines/score_cer.py \
-            benchmarks/ocr_engines/download_public_smoke.py
+            benchmarks/ocr_engines/download_public_smoke.py \
+            benchmarks/ocr_engines/prepare_ppocrv6_manga.py
+
+      - name: Unit-test coverage-aware CER scorer
+        run: python -m unittest discover -s benchmarks/ocr_engines -p 'test_*.py' -v
 
       - name: Generate synthetic Japanese and English fixtures
         run: |
@@ -92,6 +97,6 @@ jobs:
 
       - name: State validation boundary
         run: |
-          echo "PASS: harness generation and CER scorer self-test."
+          echo "PASS: harness generation, unit tests and CER scorer self-test."
           echo "This workflow does not run MeikiOCR or PP-OCRv6 model inference."
           echo "Synthetic CER is not evidence of real FGO OCR accuracy."
