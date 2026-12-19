@@ -646,7 +646,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         synchronized(captureLock) {
             destroyed = true
-            pendingCaptureFrame.getAndSet(null)?.recycle()
+            pendingCaptureFrame.getAndSet(null)?.bitmap?.recycle()
         }
         captureService?.setListener(null)
         captureService?.stop()
@@ -668,6 +668,7 @@ class MainActivity : Activity() {
     companion object {
         private const val PICK_IMAGE = 42
         private const val REQUEST_CAPTURE = 43
+        private const val REQUEST_OVERLAY = 44
         private const val MAX_DECODE_DIMENSION = 4096
     }
 }
