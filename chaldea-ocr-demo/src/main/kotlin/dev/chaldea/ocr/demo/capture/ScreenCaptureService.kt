@@ -40,7 +40,10 @@ class ScreenCaptureService : Service() {
     }
 
     inner class LocalBinder : Binder() {
-        fun setListener(value: FrameListener?) { listener = value }
+        fun setListener(value: FrameListener?) {
+            listener = value
+            if (value != null) worker?.post { gate.reset() }
+        }
         fun stop() {
             val handler = worker
             if (handler != null) handler.post { stopCapture("Detenida por el usuario.") }
