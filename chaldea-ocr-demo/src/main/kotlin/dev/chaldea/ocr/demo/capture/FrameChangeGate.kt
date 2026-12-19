@@ -27,9 +27,11 @@ internal class FrameChangeGate(
             height != previousHeight ||
             old.size != samples.size ||
             samples.indices.count { kotlin.math.abs(samples[it] - old[it]) >= luminanceThreshold } >= minimumChangedSamples
-        previous = samples.copyOf()
-        previousWidth = width
-        previousHeight = height
+        if (changed) {
+            previous = samples.copyOf()
+            previousWidth = width
+            previousHeight = height
+        }
         return changed
     }
 
