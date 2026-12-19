@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/live-screen-capture-p0]
   pull_request:
-    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
+    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc, feature/chaldea-translator-bridge]
   workflow_dispatch:
 
 concurrency:
