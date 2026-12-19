@@ -54,7 +54,6 @@ internal class FloatingTranslationOverlay(
 
     private fun ensureAttached() {
         if (attached) return
-        val density = context.resources.displayMetrics.density
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(10))
@@ -161,10 +160,12 @@ internal class FloatingTranslationOverlay(
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    layout.x = initialX + (event.rawX - startX).toInt()
+                    val horizontalLimit = max(0, (context.resources.displayMetrics.widthPixels - target.width) / 2)
+                    layout.x = (initialX + (event.rawX - startX).toInt()).coerceIn(-horizontalLimit, horizontalLimit)
                     val maxTop = (context.resources.displayMetrics.heightPixels * 0.58f).toInt() -
                         target.height - dp(16)
-                    layout.y = (initialY + (event.rawY - startY).toInt()).coerceIn(dp(8), max( dp(8), maxTop))
+                    layout.y = (initialY + (event.rawY - startY).toInt())
+                        .coerceIn(dp(8), max(dp(8), maxTop))
                     runCatching { windowManager.updateViewLayout(target, layout) }
                     return true
                 }
