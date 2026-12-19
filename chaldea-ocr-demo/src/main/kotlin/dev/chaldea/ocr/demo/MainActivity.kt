@@ -490,6 +490,10 @@ class MainActivity : Activity() {
                         translateButton.isEnabled = translatorApiKey().isNotBlank() && screenRegions.isNotEmpty()
                     }
                     if (screenRegions.isEmpty()) {
+                        lastScheduledFingerprint = ""
+                        lastTranslatedFingerprint = ""
+                        pendingTranslation.set(null)
+                        pendingTranslationFuture?.cancel(false)
                         postUi { captureService?.hideTranslation() }
                     } else {
                         scheduleAutomaticTranslation(screenResult)
@@ -661,6 +665,9 @@ class MainActivity : Activity() {
             paddleEngine?.close()
             paddleEngine = null
         }
+        pendingTranslation.set(null)
+        pendingTranslationFuture?.cancel(true)
+        translationScheduler.shutdownNow()
         worker.shutdown()
         super.onDestroy()
     }
