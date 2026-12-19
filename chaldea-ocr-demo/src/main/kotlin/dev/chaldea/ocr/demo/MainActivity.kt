@@ -69,7 +69,7 @@ class MainActivity : Activity() {
     private val captureOcrRunning = AtomicBoolean(false)
     private val pendingCaptureFrame = AtomicReference<CaptureFrame?>(null)
     private val captureLock = Any()
-    private val captureConnection = object : ServiceConnection {
+    private val captureConnection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ScreenCaptureService.LocalBinder ?: return
             captureService = binder
