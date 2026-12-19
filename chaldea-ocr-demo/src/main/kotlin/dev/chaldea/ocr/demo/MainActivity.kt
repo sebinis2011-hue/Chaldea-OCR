@@ -30,6 +30,8 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -216,10 +218,9 @@ class MainActivity : Activity() {
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             check(actual == expectedSha256) { "SHA-256 incorrecto para " + destination.name }
-            if (destination.exists()) {
-                check(destination.delete()) { "No se pudo reemplazar " + destination.name }
-            }
-            check(temporary.renameTo(destination)) { "No se pudo guardar " + destination.name }
+            // Replace the verified cache entry in one filesystem operation. Do not
+            // delete a previously valid model before the new file is ready.
+            Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally {
             connection.disconnect()
             temporary.delete()
@@ -354,7 +355,6 @@ class MainActivity : Activity() {
                         OcrInput(frame),
                         OcrOptions(languageTags = listOf("ja"), maxRegions = 256, writingDirection = OcrWritingDirection.HORIZONTAL),
                     )
-                    val groups = GameTextLayout.group(result)
                     val report = buildString {
                         append("Captura continua · ").append(result.imageWidth).append(" × ").append(result.imageHeight)
                         append("\nRegiones: ").append(result.regions.size)
