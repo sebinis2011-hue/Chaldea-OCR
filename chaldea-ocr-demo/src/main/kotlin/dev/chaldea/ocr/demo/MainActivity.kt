@@ -160,7 +160,7 @@ class MainActivity : Activity() {
                     pendingTranslation.set(null)
                     pendingTranslationFuture?.cancel(false)
                     captureService?.hideTranslation()
-                } else {
+                } else if (captureBound) {
                     lastOcrResult?.let(::scheduleAutomaticTranslation)
                 }
             }
@@ -590,7 +590,9 @@ class MainActivity : Activity() {
                     .edit().putString("api_key", key).apply()
                 translateButton.isEnabled = key.isNotBlank() && lastOcrResult != null
                 status.text = if (key.isBlank()) "Clave borrada." else "ChaldeaTranslator configurado."
-                if (key.isNotBlank() && autoTranslateEnabled) lastOcrResult?.let(::scheduleAutomaticTranslation)
+                if (key.isNotBlank() && autoTranslateEnabled && captureBound) {
+                    lastOcrResult?.let(::scheduleAutomaticTranslation)
+                }
             }
             .show()
     }
@@ -609,10 +611,12 @@ class MainActivity : Activity() {
         status.text = "Traduciendo regiones con ChaldeaTranslator local…"
         worker.execute {
             try {
-                val translated = ChaldeaTranslatorClient().translate(result, key)
+                val blocks = ChaldeaTranslatorClient().translateDetailed(result, key)
+                val translated = blocks.joinToString("\n\n") { it.translation }
                 postUi {
                     status.text = "Traducción terminada."
                     output.text = translated
+                    if (captureBound) captureService?.showTranslation(blocks)
                     translateButton.isEnabled = true
                     chooseButton.isEnabled = true
                 }
