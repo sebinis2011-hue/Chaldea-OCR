@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.Build
 import android.media.projection.MediaProjectionManager
+import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -23,6 +24,8 @@ import dev.chaldea.ocr.OcrInput
 import dev.chaldea.ocr.OcrOptions
 import dev.chaldea.ocr.OcrResult
 import dev.chaldea.ocr.OcrWritingDirection
+import dev.chaldea.ocr.TextBounds
+import dev.chaldea.ocr.TextRegion
 import dev.chaldea.ocr.paddle.PaddleModelFiles
 import dev.chaldea.ocr.paddle.PaddleOcrEngine
 import java.io.File
@@ -33,30 +36,55 @@ import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import dev.chaldea.ocr.demo.capture.ScreenCaptureService
 
 class MainActivity : Activity() {
+    private data class CaptureFrame(
+        val bitmap: Bitmap,
+        val screenWidth: Int,
+        val screenHeight: Int,
+        val roiLeft: Int,
+        val roiTop: Int,
+    )
+    private data class TranslationRequest(val result: OcrResult, val fingerprint: String)
     private val worker = Executors.newSingleThreadExecutor()
+    private val translationScheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+    @Volatile private var pendingTranslationFuture: ScheduledFuture<*>? = null
+    private val pendingTranslation = AtomicReference<TranslationRequest?>(null)
+    @Volatile private var lastScheduledFingerprint = ""
+    @Volatile private var lastTranslatedFingerprint = ""
+    @Volatile private var autoTranslateEnabled = true
     private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var chooseButton: Button
     private lateinit var configureTranslatorButton: Button
     private lateinit var translateButton: Button
     private lateinit var captureButton: Button
+    private lateinit var autoTranslateButton: Button
     private var captureService: ScreenCaptureService.LocalBinder? = null
     private var captureBound = false
     private val captureOcrRunning = AtomicBoolean(false)
-    private val pendingCaptureFrame = AtomicReference<Bitmap?>(null)
+    private val pendingCaptureFrame = AtomicReference<CaptureFrame?>(null)
     private val captureLock = Any()
     private val captureConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ScreenCaptureService.LocalBinder ?: return
             captureService = binder
             binder.setListener(object : ScreenCaptureService.FrameListener {
-                override fun onFrame(bitmap: Bitmap, capturedAtMillis: Long, screenWidth: Int, screenHeight: Int) {
-                    enqueueCaptureFrame(bitmap)
+                override fun onFrame(
+                    bitmap: Bitmap,
+                    capturedAtMillis: Long,
+                    screenWidth: Int,
+                    screenHeight: Int,
+                    roiLeft: Int,
+                    roiTop: Int,
+                ) {
+                    enqueueCaptureFrame(CaptureFrame(bitmap, screenWidth, screenHeight, roiLeft, roiTop))
                 }
                 override fun onCaptureStopped(reason: String) {
                     postUi {
@@ -123,6 +151,18 @@ class MainActivity : Activity() {
                 }
             }
         }
+        autoTranslateButton = Button(this).apply {
+            text = "Traducción automática: activada"
+            setOnClickListener {
+                autoTranslateEnabled = !autoTranslateEnabled
+                text = if (autoTranslateEnabled) "Traducción automática: activada" else "Traducción automática: pausada"
+                if (!autoTranslateEnabled) {
+                    pendingTranslation.set(null)
+                    pendingTranslationFuture?.cancel(false)
+                    captureService?.hideTranslation()
+                }
+            }
+        }
         configureTranslatorButton = Button(this).apply {
             text = "Configurar ChaldeaTranslator"
             setOnClickListener { configureTranslator() }
@@ -136,6 +176,7 @@ class MainActivity : Activity() {
         root.addView(status)
         root.addView(chooseButton)
         root.addView(captureButton)
+        root.addView(autoTranslateButton)
         root.addView(configureTranslatorButton)
         root.addView(translateButton)
         val scroll = ScrollView(this)
@@ -250,6 +291,14 @@ class MainActivity : Activity() {
     @Deprecated("Uses the simple Activity result callback for broad Android compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_OVERLAY) {
+            if (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)) {
+                launchScreenCaptureConsent()
+            } else {
+                status.text = "Permiso de ventana flotante no concedido."
+            }
+            return
+        }
         if (requestCode == REQUEST_CAPTURE) {
             if (resultCode != RESULT_OK || data == null) {
                 status.text = "Permiso de captura cancelado."
@@ -320,6 +369,19 @@ class MainActivity : Activity() {
 
 
     private fun requestScreenCapture() {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            status.text = "Concede permiso para mostrar la traducción flotante."
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName"),
+            )
+            startActivityForResult(intent, REQUEST_OVERLAY)
+            return
+        }
+        launchScreenCaptureConsent()
+    }
+
+    private fun launchScreenCaptureConsent() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
     }
