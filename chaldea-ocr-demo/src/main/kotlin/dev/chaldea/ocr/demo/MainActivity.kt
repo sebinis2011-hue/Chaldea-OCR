@@ -3,10 +3,15 @@ package dev.chaldea.ocr.demo
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ComponentName
+import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.os.IBinder
+import android.os.Build
+import android.media.projection.MediaProjectionManager
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -26,6 +31,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import dev.chaldea.ocr.demo.capture.ScreenCaptureService
 
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -34,6 +42,36 @@ class MainActivity : Activity() {
     private lateinit var chooseButton: Button
     private lateinit var configureTranslatorButton: Button
     private lateinit var translateButton: Button
+    private lateinit var captureButton: Button
+    private var captureService: ScreenCaptureService.LocalBinder? = null
+    private var captureBound = false
+    private val captureOcrRunning = AtomicBoolean(false)
+    private val pendingCaptureFrame = AtomicReference<Bitmap?>(null)
+    private val captureConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val binder = service as? ScreenCaptureService.LocalBinder ?: return
+            captureService = binder
+            binder.setListener(object : ScreenCaptureService.FrameListener {
+                override fun onFrame(bitmap: Bitmap, capturedAtMillis: Long, screenWidth: Int, screenHeight: Int) {
+                    if (destroyed) { bitmap.recycle(); return }
+                    pendingCaptureFrame.getAndSet(bitmap)?.recycle()
+                    if (captureOcrRunning.compareAndSet(false, true)) worker.execute { drainCaptureFrames() }
+                }
+                override fun onCaptureStopped(reason: String) {
+                    postUi {
+                        status.text = reason
+                        captureButton.text = "Iniciar captura continua"
+                        captureButton.isEnabled = modelsReady
+                        captureService = null
+                    }
+                }
+            })
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            captureService = null
+            captureBound = false
+        }
+    }
     private var lastOcrResult: OcrResult? = null
     @Volatile private var modelsReady = false
     @Volatile private var destroyed = false
@@ -68,6 +106,17 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
             setPadding(0, 16, 0, 16)
         }
+        captureButton = Button(this).apply {
+            text = "Iniciar captura continua"
+            isEnabled = false
+            setOnClickListener {
+                if (captureService != null) {
+                    captureService?.stop()
+                } else {
+                    requestScreenCapture()
+                }
+            }
+        }
         configureTranslatorButton = Button(this).apply {
             text = "Configurar ChaldeaTranslator"
             setOnClickListener { configureTranslator() }
@@ -80,6 +129,7 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(status)
         root.addView(chooseButton)
+        root.addView(captureButton)
         root.addView(configureTranslatorButton)
         root.addView(translateButton)
         val scroll = ScrollView(this)
@@ -117,6 +167,7 @@ class MainActivity : Activity() {
                 postUi {
                     status.text = "Modelos PP-OCRv6-small listos. Selecciona una captura."
                     chooseButton.isEnabled = true
+                    captureButton.isEnabled = true
                 }
             } catch (error: Exception) {
                 postUi {
@@ -194,6 +245,14 @@ class MainActivity : Activity() {
     @Deprecated("Uses the simple Activity result callback for broad Android compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CAPTURE) {
+            if (resultCode != RESULT_OK || data == null) {
+                status.text = "Permiso de captura cancelado."
+                return
+            }
+            startContinuousCapture(resultCode, data)
+            return
+        }
         if (requestCode != PICK_IMAGE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         if (!modelsReady || destroyed) return
@@ -254,6 +313,66 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
+    }
+
+    private fun startContinuousCapture(resultCode: Int, data: Intent) {
+        val intent = Intent(this, ScreenCaptureService::class.java).apply {
+            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            captureBound = bindService(intent, captureConnection, BIND_AUTO_CREATE)
+            captureButton.text = "Detener captura continua"
+            captureButton.isEnabled = true
+            status.text = "Captura activa. Solo se analiza la región inferior cuando cambia."
+        } catch (error: Exception) {
+            status.text = "No se pudo iniciar la captura: " + (error.message ?: error.javaClass.simpleName)
+            captureButton.text = "Iniciar captura continua"
+        }
+    }
+
+    private fun drainCaptureFrames() {
+        try {
+            while (!destroyed) {
+                val frame = pendingCaptureFrame.getAndSet(null) ?: break
+                try {
+                    val engine = paddleEngine ?: PaddleOcrEngine(PaddleModelFiles(modelRoot)).also { paddleEngine = it }
+                    val result = engine.recognize(
+                        OcrInput(frame),
+                        OcrOptions(languageTags = listOf("ja"), maxRegions = 256, writingDirection = OcrWritingDirection.HORIZONTAL),
+                    )
+                    val groups = GameTextLayout.group(result)
+                    val report = buildString {
+                        append("Captura continua · ").append(result.imageWidth).append(" × ").append(result.imageHeight)
+                        append("\\nRegiones: ").append(result.regions.size)
+                        append("\\nOCR: ").append(result.processingTimeMillis ?: -1).append(" ms")
+                        append("\\n\\n")
+                        append(result.regions.joinToString("\\n") { it.text })
+                    }
+                    postUi {
+                        lastOcrResult = result
+                        output.text = report
+                        status.text = if (result.regions.isEmpty()) "Sin texto nuevo en la región de diálogo." else "Texto actualizado desde FGO."
+                        translateButton.isEnabled = translatorApiKey().isNotBlank() && result.regions.isNotEmpty()
+                    }
+                } catch (error: Exception) {
+                    postUi { status.text = "Error OCR en captura: " + (error.message ?: error.javaClass.simpleName) }
+                } finally {
+                    frame.recycle()
+                }
+            }
+        } finally {
+            captureOcrRunning.set(false)
+            if (!destroyed && pendingCaptureFrame.get() != null && captureOcrRunning.compareAndSet(false, true)) {
+                worker.execute { drainCaptureFrames() }
+            }
+        }
+    }
 
     private fun translatorApiKey(): String =
         getSharedPreferences("chaldea_translator", MODE_PRIVATE).getString("api_key", "").orEmpty()
@@ -347,6 +466,13 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         destroyed = true
+        pendingCaptureFrame.getAndSet(null)?.recycle()
+        captureService?.setListener(null)
+        captureService?.stop()
+        if (captureBound) {
+            runCatching { unbindService(captureConnection) }
+            captureBound = false
+        }
         // Queue native cleanup behind any active recognition so sessions are
         // never closed while ONNX Runtime is using them.
         worker.execute {
@@ -359,6 +485,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val PICK_IMAGE = 42
+        private const val REQUEST_CAPTURE = 43
         private const val MAX_DECODE_DIMENSION = 4096
     }
 }
