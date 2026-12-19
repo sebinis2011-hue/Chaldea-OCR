@@ -33,6 +33,14 @@ class FrameChangeGateTest {
         assertTrue(gate.shouldProcess(100, 80, changed))
     }
 
+    @Test fun gradualChangeAccumulatesAgainstLastProcessedFrame() {
+        val gate = FrameChangeGate(minimumChangedSamples = 3, luminanceThreshold = 12)
+        gate.shouldProcess(100, 80, IntArray(96) { 80 })
+        assertFalse(gate.shouldProcess(100, 80, IntArray(96) { 85 }))
+        assertFalse(gate.shouldProcess(100, 80, IntArray(96) { 90 }))
+        assertTrue(gate.shouldProcess(100, 80, IntArray(96) { 95 }))
+    }
+
     @Test fun resolutionChangeResetsTheComparison() {
         val gate = FrameChangeGate()
         gate.shouldProcess(100, 80, IntArray(96) { 80 })
