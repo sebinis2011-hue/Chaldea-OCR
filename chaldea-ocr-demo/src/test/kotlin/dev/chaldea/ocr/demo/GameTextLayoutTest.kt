@@ -101,7 +101,7 @@ class GameTextLayoutTest {
 
         val groups = GameTextLayout.group(result).associateBy { it.kind }
 
-        assertEquals(listOf(log, auto, skip), groups[GameTextKind.UI]?.regions)
+        assertEquals(listOf(skip, log, auto), groups[GameTextKind.UI]?.regions)
         assertEquals(null, groups[GameTextKind.DIALOGUE])
     }
 }
