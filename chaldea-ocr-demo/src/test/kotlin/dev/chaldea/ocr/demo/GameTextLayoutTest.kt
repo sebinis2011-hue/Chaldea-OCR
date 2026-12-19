@@ -75,4 +75,33 @@ class GameTextLayoutTest {
 
         assertEquals(GameTextKind.OTHER, GameTextLayout.group(result).single().kind)
     }
+
+    @Test
+    fun recognizesUnknownSpeakerPlateAboveFgoDialogue() {
+        val speaker = TextRegion("???", TextBounds(200, 482, 300, 520))
+        val result = OcrResult(1536, 688, listOf(speaker), "test")
+
+        assertEquals(GameTextKind.SPEAKER, GameTextLayout.group(result).single().kind)
+    }
+
+    @Test
+    fun recognizesJapaneseDialogueInFgoEventPanel() {
+        val dialogue = TextRegion("――人を羨んだコトはあるか？", TextBounds(250, 558, 770, 594))
+        val result = OcrResult(1536, 688, listOf(dialogue), "test")
+
+        assertEquals(GameTextKind.DIALOGUE, GameTextLayout.group(result).single().kind)
+    }
+
+    @Test
+    fun keepsFgoDialogueControlsOutOfTheDialogueGroup() {
+        val log = TextRegion("LOG", TextBounds(1300, 520, 1340, 550))
+        val auto = TextRegion("AUTO", TextBounds(1300, 570, 1350, 600))
+        val skip = TextRegion("SKIP", TextBounds(1230, 15, 1350, 55))
+        val result = OcrResult(1536, 688, listOf(log, auto, skip), "test")
+
+        val groups = GameTextLayout.group(result).associateBy { it.kind }
+
+        assertEquals(listOf(log, auto, skip), groups[GameTextKind.UI]?.regions)
+        assertEquals(null, groups[GameTextKind.DIALOGUE])
+    }
 }
