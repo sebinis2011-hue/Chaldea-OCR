@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/standalone-android-runtime, perf/translation-inference-profiling, perf/automatic-cpu-thread-benchmark, perf/repeated-cpu-thread-benchmark, ci/artifact-quota-resilience, feature/translation-fidelity-prebenchmark, feature/fgo-event-dialogue-profile]
   pull_request:
-    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
+    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc, feature/translation-fidelity-prebenchmark]
   workflow_dispatch:
 
 concurrency:
