@@ -63,6 +63,10 @@ class MainActivity : Activity() {
                         captureButton.text = "Iniciar captura continua"
                         captureButton.isEnabled = modelsReady
                         captureService = null
+                        if (captureBound) {
+                            runCatching { unbindService(captureConnection) }
+                            captureBound = false
+                        }
                     }
                 }
             })
@@ -349,10 +353,10 @@ class MainActivity : Activity() {
                     val groups = GameTextLayout.group(result)
                     val report = buildString {
                         append("Captura continua · ").append(result.imageWidth).append(" × ").append(result.imageHeight)
-                        append("\\nRegiones: ").append(result.regions.size)
-                        append("\\nOCR: ").append(result.processingTimeMillis ?: -1).append(" ms")
-                        append("\\n\\n")
-                        append(result.regions.joinToString("\\n") { it.text })
+                        append("\nRegiones: ").append(result.regions.size)
+                        append("\nOCR: ").append(result.processingTimeMillis ?: -1).append(" ms")
+                        append("\n\n")
+                        append(result.regions.joinToString("\n") { it.text })
                     }
                     postUi {
                         lastOcrResult = result
