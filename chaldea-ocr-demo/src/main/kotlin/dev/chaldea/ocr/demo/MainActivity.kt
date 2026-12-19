@@ -24,8 +24,6 @@ import dev.chaldea.ocr.OcrInput
 import dev.chaldea.ocr.OcrOptions
 import dev.chaldea.ocr.OcrResult
 import dev.chaldea.ocr.OcrWritingDirection
-import dev.chaldea.ocr.TextBounds
-import dev.chaldea.ocr.TextRegion
 import dev.chaldea.ocr.paddle.PaddleModelFiles
 import dev.chaldea.ocr.paddle.PaddleOcrEngine
 import java.io.File
@@ -449,20 +447,13 @@ class MainActivity : Activity() {
                         roiResult.imageWidth,
                         roiResult.imageHeight,
                     )
-                    val screenRegions = blocks.map { block ->
-                        val bounds = block.region.bounds
-                        TextRegion(
-                            text = block.region.text,
-                            bounds = TextBounds(
-                                bounds.left + frame.roiLeft,
-                                bounds.top + frame.roiTop,
-                                bounds.right + frame.roiLeft,
-                                bounds.bottom + frame.roiTop,
-                            ),
-                            confidence = block.region.confidence,
-                            languageTag = block.region.languageTag,
-                        )
-                    }
+                    val screenRegions = ScreenCoordinateMapper.toScreen(
+                        regions = blocks.map { it.region },
+                        roiLeft = frame.roiLeft,
+                        roiTop = frame.roiTop,
+                        screenWidth = frame.screenWidth,
+                        screenHeight = frame.screenHeight,
+                    )
                     val screenResult = OcrResult(
                         imageWidth = frame.screenWidth,
                         imageHeight = frame.screenHeight,
