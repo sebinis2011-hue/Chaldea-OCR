@@ -88,7 +88,7 @@ jobs:
           python benchmarks/ocr_engines/score_cer.py \
             --ground-truth benchmarks/ocr_engines/fixtures/synthetic/ground_truth.json \
             --results benchmarks/ocr_engines/results/identity-self-test.json | tee "$RUNNER_TEMP/cer-self-test.log"
-          grep -q "SUMMARY: matched=5/5 CER=0.0000" "$RUNNER_TEMP/cer-self-test.log"
+          grep -q "SUMMARY: matched=5/5 coverage=1.0000 exact=5/5 CER=0.0000" "$RUNNER_TEMP/cer-self-test.log"
 
       - name: State validation boundary
         run: |
