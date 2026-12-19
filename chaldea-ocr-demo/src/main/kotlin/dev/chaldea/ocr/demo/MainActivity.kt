@@ -575,12 +575,21 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null)
             .setNeutralButton("Borrar clave") { _, _ ->
                 getSharedPreferences("chaldea_translator", MODE_PRIVATE).edit().remove("api_key").apply()
+                pendingTranslation.set(null)
+                pendingTranslationFuture?.cancel(false)
+                lastScheduledFingerprint = ""
+                lastTranslatedFingerprint = ""
+                captureService?.hideTranslation()
                 translateButton.isEnabled = false
             }
             .setPositiveButton("Guardar") { _, _ ->
                 val key = input.text.toString().trim()
                 getSharedPreferences("chaldea_translator", MODE_PRIVATE)
                     .edit().putString("api_key", key).apply()
+                pendingTranslation.set(null)
+                pendingTranslationFuture?.cancel(false)
+                lastScheduledFingerprint = ""
+                lastTranslatedFingerprint = ""
                 translateButton.isEnabled = key.isNotBlank() && lastOcrResult != null
                 status.text = if (key.isBlank()) "Clave borrada." else "ChaldeaTranslator configurado."
                 if (key.isNotBlank() && autoTranslateEnabled && captureBound) {
