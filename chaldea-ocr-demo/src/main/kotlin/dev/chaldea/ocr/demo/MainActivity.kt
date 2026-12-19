@@ -439,8 +439,11 @@ class MainActivity : Activity() {
                             writingDirection = OcrWritingDirection.HORIZONTAL,
                         ),
                     )
+                    val dialogueCandidates = roiResult.regions.filter { region ->
+                        GameTextLayout.classify(region, roiResult.imageWidth, roiResult.imageHeight) != GameTextKind.UI
+                    }
                     val blocks = DialogueBlockAssembler.assemble(
-                        roiResult.regions,
+                        dialogueCandidates,
                         roiResult.imageWidth,
                         roiResult.imageHeight,
                     )
