@@ -91,7 +91,7 @@ class MainActivity : Activity() {
                         captureButton.isEnabled = modelsReady
                         captureService = null
                         if (captureBound) {
-                            runCatching { unbindService(captureConnection) }
+                            try { unbindService(this@MainActivity.captureConnection) } catch (_: IllegalArgumentException) { }
                             captureBound = false
                         }
                     }
