@@ -160,6 +160,8 @@ class MainActivity : Activity() {
                     pendingTranslation.set(null)
                     pendingTranslationFuture?.cancel(false)
                     captureService?.hideTranslation()
+                } else {
+                    lastOcrResult?.let(::scheduleAutomaticTranslation)
                 }
             }
         }
@@ -585,6 +587,7 @@ class MainActivity : Activity() {
                     .edit().putString("api_key", key).apply()
                 translateButton.isEnabled = key.isNotBlank() && lastOcrResult != null
                 status.text = if (key.isBlank()) "Clave borrada." else "ChaldeaTranslator configurado."
+                if (key.isNotBlank() && autoTranslateEnabled) lastOcrResult?.let(::scheduleAutomaticTranslation)
             }
             .show()
     }
