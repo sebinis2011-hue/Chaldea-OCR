@@ -85,3 +85,26 @@ For each engine include commit/model revision, model hashes, quantization, runti
 ## Current status
 
 Harness specification and smoke-fixture downloader are being added. Actual model execution and the Android/Vivo comparison remain pending. No model has been selected as the winner.
+
+## Executable adapters
+
+The benchmark scripts are intentionally outside the Android app:
+
+```bash
+python benchmarks/ocr_engines/run_meiki.py --input benchmarks/ocr_engines/fixtures --output benchmarks/ocr_engines/results/meiki.json
+```
+
+For PP-OCRv6 Manga, download the upstream example and run:
+
+```bash
+hf download Kellenok/PP-OCRv6_manga examples/onnx_openvino.py --local-dir benchmarks/ocr_engines/upstream_ppocrv6
+python benchmarks/ocr_engines/run_ppocrv6.py --input benchmarks/ocr_engines/fixtures --upstream-script benchmarks/ocr_engines/upstream_ppocrv6/examples/onnx_openvino.py --output benchmarks/ocr_engines/results/ppocrv6.json
+```
+
+Score against synthetic ground truth:
+
+```bash
+python benchmarks/ocr_engines/score_cer.py --ground-truth benchmarks/ocr_engines/fixtures/synthetic/ground_truth.json --results benchmarks/ocr_engines/results/meiki.json
+```
+
+The PP-OCRv6 adapter parses the upstream example's printed line text. Bounding boxes are incomplete in this first adapter; detection metrics require exporting the full polygons from the upstream example. Its per-image process startup includes runtime/model loading and is therefore a smoke benchmark, not a fair latency comparison. For fair latency, use a persistent in-process runner and report warm-up separately.
