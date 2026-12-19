@@ -101,7 +101,7 @@ internal class FloatingTranslationOverlay(
             textSize = 15f
             setTextColor(0xFFFFFFFF.toInt())
             setLineSpacing(dp(2).toFloat(), 1f)
-            maxLines = 7
+            maxLines = 5
             setPadding(dp(2), dp(4), dp(2), dp(2))
         }
         panel.addView(header)
@@ -129,7 +129,7 @@ internal class FloatingTranslationOverlay(
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = 0
-            y = dp(44)
+            y = dp(8)
         }
         params = layout
         windowManager.addView(panel, layout)
