@@ -118,6 +118,10 @@ class ChaldeaTranslatorClient(baseUrl: String = "http://127.0.0.1:8000") {
             append("\n\n")
             translated.forEach { block ->
                 append(block.originalText).append("\n→ ").append(block.translation).append("\n")
+                append("[")
+                    .append(block.bounds.left).append(",").append(block.bounds.top)
+                    .append(" - ").append(block.bounds.right).append(",").append(block.bounds.bottom)
+                    .append("]\n")
                 if (!block.valid) append("⚠ Revisar: ").append(block.errors.joinToString()).append("\n")
                 append("\n")
             }
