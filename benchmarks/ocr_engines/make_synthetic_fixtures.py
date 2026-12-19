@@ -25,10 +25,11 @@ def find_font(candidates):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    latin_font = ImageFont.truetype(find_font([
+    latin_path = find_font([
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-    ]) or ImageFont.load_default().path, 25)
+    ])
+    latin_font = ImageFont.truetype(latin_path, 25) if latin_path else ImageFont.load_default()
     # Japanese fixtures are only emitted when a Japanese-capable font exists.
     jp_path = find_font([
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
