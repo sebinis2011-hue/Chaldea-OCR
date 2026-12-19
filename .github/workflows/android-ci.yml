@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/standalone-android-runtime, perf/translation-inference-profiling, perf/automatic-cpu-thread-benchmark, perf/repeated-cpu-thread-benchmark, ci/artifact-quota-resilience]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/standalone-android-runtime, perf/translation-inference-profiling, perf/automatic-cpu-thread-benchmark, perf/repeated-cpu-thread-benchmark, ci/artifact-quota-resilience, feature/translation-fidelity-prebenchmark]
   pull_request:
     branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
   workflow_dispatch:
@@ -370,6 +370,19 @@ jobs:
               --notes "Automated installable APK and OCR AARs. Commit: $GITHUB_SHA. Verify SHA256SUMS.txt before installation." \
               --prerelease
           fi
+
+      - name: Upload installable APK and OCR AARs for feature-branch testing
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feature/translation-fidelity-prebenchmark'
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaldea-ocr-fidelity-${{ github.sha }}
+          path: |
+            dist/chaldea-ocr-demo-release.apk
+            dist/chaldea-ocr-paddle-debug.aar
+            dist/chaldea-ocr-debug.aar
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
 
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.

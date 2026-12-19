@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.os.PowerManager
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -40,7 +39,12 @@ class MainActivity : Activity() {
     private lateinit var importModelButton: Button
     private lateinit var translateButton: Button
     private lateinit var benchmarkButton: Button
+    private lateinit var fidelityButton: Button
     private var lastOcrResult: OcrResult? = null
+    private var lastImageFile: File? = null
+    private var lastImageSha256: String = ""
+    @Volatile private var lastTranslation: String = ""
+    @Volatile private var lastTranslationSource: String = ""
     private val modelStore by lazy { GgufModelStore(this) }
     private var localEngine: NativeLlamaEngine? = null
     @Volatile private var selectedModelPath: String? = null
@@ -91,19 +95,27 @@ class MainActivity : Activity() {
             isEnabled = false
             setOnClickListener { benchmarkCpuThreads() }
         }
+        fidelityButton = Button(this).apply {
+            text = "Revisar fidelidad OCR y traducción"
+            isEnabled = false
+            setOnClickListener { openFidelityReview() }
+        }
         root.addView(title)
         root.addView(status)
         root.addView(chooseButton)
         root.addView(importModelButton)
         root.addView(translateButton)
         root.addView(benchmarkButton)
-        val scroll = ScrollView(this)
-        scroll.addView(output)
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
-        )
-        setContentView(root)
+        root.addView(fidelityButton)
+        root.addView(output)
+        // Keep every action reachable on short Android screens. The previous
+        // layout scrolled only the report, which could push the new review
+        // action below the visible area on compact devices.
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(root)
+        }
+        setContentView(scroll)
 
         selectedModelPath = modelStore.selectedModelPath()
         status.text = if (selectedModelPath == null) {
@@ -246,11 +258,21 @@ class MainActivity : Activity() {
         if (requestCode != PICK_IMAGE) return
         if (!modelsReady || destroyed) return
         chooseButton.isEnabled = false
+        fidelityButton.isEnabled = false
+        lastOcrResult = null
+        lastTranslation = ""
+        lastTranslationSource = ""
+        translateButton.isEnabled = false
+        benchmarkButton.isEnabled = false
         status.text = "Reconociendo texto japonés e inglés…"
         worker.execute {
             var bitmap: Bitmap? = null
             try {
-                val image = decodeBitmap(uri)
+                val sourceFile = copyImageToPrivate(uri)
+                lastImageFile = sourceFile
+                lastImageSha256 = sha256(sourceFile)
+                lastTranslation = ""
+                val image = decodeBitmap(sourceFile)
                 bitmap = image
                 // Do not keep the 2B GGUF resident while ONNX Runtime performs OCR.
                 localEngine?.unloadModel()
@@ -275,8 +297,11 @@ class MainActivity : Activity() {
                     }
                     listOf("[$heading · ${group.regions.size}]") +
                         group.regions.mapIndexed { index, region ->
-                            "  ${index + 1}. ${region.text}  [" +
-                                region.bounds.left + "," + region.bounds.top +
+                            "  ${index + 1}. ${region.text} [confianza " +
+                                (region.confidence?.let {
+                                    String.format(java.util.Locale.US, "%.3f", it)
+                                } ?: "N/D") +
+                                "] [" + region.bounds.left + "," + region.bounds.top +
                                 " - " + region.bounds.right + "," + region.bounds.bottom + "]"
                         }
                 }
@@ -288,6 +313,7 @@ class MainActivity : Activity() {
                     if (groupLines.isEmpty()) "(No se detectó texto.)" else groupLines.joinToString("\n")
                 postUi {
                     lastOcrResult = result
+                    fidelityButton.isEnabled = true
                     status.text = "Reconocimiento terminado."
                     output.text = report
                     chooseButton.isEnabled = true
@@ -343,6 +369,7 @@ class MainActivity : Activity() {
                     glossary = glossary,
                     contentType = TranslationContentType.DIALOGUE,
                 )
+                lastTranslationSource = numberedSource
                 val sourceCharacters = numberedSource.codePointCount(0, numberedSource.length)
                 val tokenBudget = (sourceCharacters * 1.2 + selected.size * 10 + 32)
                     .toInt().coerceIn(96, MAX_BATCH_OUTPUT_TOKENS)
@@ -420,12 +447,18 @@ class MainActivity : Activity() {
                         append("\n").append(index + 1).append(". [")
                             .append(region.bounds.left).append(",").append(region.bounds.top)
                             .append(" - ").append(region.bounds.right).append(",").append(region.bounds.bottom)
+                            .append("] [confianza ")
+                            .append(region.confidence?.let {
+                                String.format(java.util.Locale.US, "%.3f", it)
+                            } ?: "N/D")
                             .append("] ").append(region.text)
                     }
                     if (validation.errors.isNotEmpty()) append("\n\n⚠ Errores: ").append(validation.errors.joinToString("; "))
                     if (validation.warnings.isNotEmpty()) append("\nAvisos: ").append(validation.warnings.joinToString("; "))
                 }
                 postUi {
+                    lastTranslation = translated
+                    fidelityButton.isEnabled = lastImageFile?.isFile == true
                     status.text = "Traducción local terminada."
                     output.text = report
                     translateButton.isEnabled = true
@@ -656,23 +689,81 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun decodeBitmap(uri: Uri): Bitmap {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        val boundsStream = contentResolver.openInputStream(uri) ?: error("No se pudo abrir la imagen.")
-        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "La imagen no tiene dimensiones válidas." }
+    private fun copyImageToPrivate(uri: Uri): File {
+        val directory = File(filesDir, "fidelity-samples").apply {
+            check(isDirectory || mkdirs()) { "No se pudo crear el almacenamiento privado de muestras." }
+        }
+        val target = File(directory, "latest-source-image")
+        val temporary = File(directory, "latest-source-image.copying")
+        temporary.delete()
+        var copied = 0L
+        try {
+            val input = contentResolver.openInputStream(uri)
+                ?: error("No se pudo abrir la captura seleccionada.")
+            input.buffered().use { source ->
+                FileOutputStream(temporary).buffered().use { destination ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= MAX_SOURCE_IMAGE_BYTES) {
+                            "La captura supera el límite de 32 MiB para una muestra de revisión."
+                        }
+                        destination.write(buffer, 0, count)
+                    }
+                }
+            }
+            require(copied > 0L) { "La captura está vacía." }
+            if (target.exists()) check(target.delete()) { "No se pudo reemplazar la captura anterior." }
+            check(temporary.renameTo(target)) { "No se pudo guardar la captura para la revisión." }
+            return target
+        } finally {
+            temporary.delete()
+        }
+    }
 
+    private fun decodeBitmap(file: File): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+            "La imagen no tiene dimensiones válidas o su formato no es compatible."
+        }
         var sampleSize = 1
         while (maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > MAX_DECODE_DIMENSION) {
             sampleSize *= 2
         }
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+        return BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            },
+        ) ?: error("No se pudo decodificar la captura.")
+    }
+
+    private fun openFidelityReview() {
+        val result = lastOcrResult ?: run {
+            status.text = "Primero reconoce una captura."
+            return
         }
-        return contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, options)
-        } ?: error("No se pudo decodificar la imagen.")
+        val image = lastImageFile?.takeIf { it.isFile } ?: run {
+            status.text = "No se encontró la captura guardada para revisar."
+            return
+        }
+        val ocrText = result.regions.joinToString("\n") { it.text }
+        startActivity(Intent(this, FidelityReviewActivity::class.java).apply {
+            putExtra(FidelityReviewActivity.EXTRA_IMAGE_PATH, image.absolutePath)
+            putExtra(FidelityReviewActivity.EXTRA_IMAGE_SHA256, lastImageSha256)
+            putExtra(FidelityReviewActivity.EXTRA_OCR_TEXT, ocrText)
+            putExtra(FidelityReviewActivity.EXTRA_TRANSLATION, lastTranslation)
+            putExtra(FidelityReviewActivity.EXTRA_TRANSLATION_INPUT, lastTranslationSource)
+            putExtra(FidelityReviewActivity.EXTRA_OCR_ENGINE, result.engineId)
+            putExtra(
+                FidelityReviewActivity.EXTRA_TRANSLATOR_MODEL,
+                selectedModelPath?.substringAfterLast('/') ?: "",
+            )
+        })
     }
 
     private fun postUi(action: () -> Unit) {
@@ -705,5 +796,6 @@ class MainActivity : Activity() {
         private const val MAX_TRANSLATION_REGIONS = 32
         private const val MAX_BATCH_OUTPUT_TOKENS = 256
         private const val MAX_DECODE_DIMENSION = 4096
+        private const val MAX_SOURCE_IMAGE_BYTES = 32L * 1024L * 1024L
     }
 }

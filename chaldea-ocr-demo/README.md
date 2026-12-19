@@ -1,6 +1,6 @@
 # Chaldea OCR device test app
 
-This small Android app exercises the optional PaddleOCR adapter on a physical device.
+This Android app exercises the optional PaddleOCR adapter and the local translation runtime on a physical device.
 
 ## Use
 
@@ -8,13 +8,30 @@ This small Android app exercises the optional PaddleOCR adapter on a physical de
 2. Open **Chaldea OCR Test** while connected to the internet. On first launch it downloads the pinned PP-OCRv6-small detector, Japanese-capable recognizer and dictionary into the app's private storage.
 3. The app verifies all three SHA-256 hashes before enabling image selection.
 4. Tap **Elegir captura de FGO**, select a screenshot, and wait for local OCR.
-5. The result shows recognized text, region count, processing time and image-space bounding boxes.
+5. Import your own GGUF model with **Importar modelo GGUF**. The model is copied to app-private storage and is not downloaded by the app.
+6. Tap **Traducir texto reconocido** to run local Index-Translate-compatible inference through llama.cpp.
+7. Tap **Revisar fidelidad OCR y traducción** to open the comparison workspace:
+   - Original screenshot preview.
+   - OCR output.
+   - Editable Japanese reference transcription.
+   - Generated Spanish translation.
+   - Editable independent Spanish reference translation.
+   - CER calculation and discrepancy classification.
+8. Export a JSON review explicitly through Android's document picker if you want to keep or share the report.
 
-The first model download requires internet and several model files. After that, image recognition runs locally. Images are opened through Android's document picker and are not uploaded by this app. Models remain in the app's private storage; uninstalling the app removes them.
+## Fidelity review
 
-## Scope
+CER uses Unicode NFC normalization and Levenshtein distance over Unicode code points. The Japanese OCR comparison is character-based. WER is intentionally unavailable until a Japanese tokenizer and version are selected. Translation semantics are reviewed manually against an independent reference; the app does not invent an automatic quality score.
+
+The JSON export includes the image SHA-256, OCR and translation texts, reference texts, CER fields and reviewer notes. It does not attach the screenshot or transmit data over the network.
+
+## Scope and limitations
 
 - Android API 26+.
-- Japanese horizontal-text smoke testing with PP-OCRv6-small.
-- Intended for physical-device diagnostics, not a production OCR UI.
-- Does not measure end-to-end translation accuracy or validate vertical Japanese layout.
+- PP-OCRv6-small is used for horizontal Japanese/English test screenshots.
+- The original selected image is copied to app-private storage (maximum 32 MiB) for the review preview and SHA-256 identity. The OCR bitmap is downsampled to a maximum dimension of 4096 pixels.
+- Review references are editable in the review screen. They are exported only when the user chooses a destination.
+- No automated semantic translation score, Japanese WER, continuous overlay or background capture is included.
+- This remains a device-test app, not a production translation UI.
+
+The first OCR model download requires internet. OCR and translation inference run locally after the required model files are available.
