@@ -102,7 +102,7 @@ class ScreenCaptureService : Service() {
             Notification.Builder(this)
         }.setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("Chaldea OCR está capturando")
-            .setContentText("Solo procesa cambios en la región de diálogo. Pulsa Detener para finalizar.")
+            .setContentText("Solo procesa cambios en la región de diálogo. Detén la captura desde la app.")
             .setOngoing(true)
             .build()
 
@@ -226,7 +226,7 @@ class ScreenCaptureService : Service() {
         try { projection?.stop() } catch (_: Exception) {}
         projection = null
         gate.reset()
-        listener?.onCaptureStopped(reason)
+        runCatching { listener?.onCaptureStopped(reason) }
         stopForegroundCompat()
         stopSelf()
     }
