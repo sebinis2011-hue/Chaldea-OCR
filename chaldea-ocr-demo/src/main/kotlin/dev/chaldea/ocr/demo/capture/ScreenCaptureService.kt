@@ -13,6 +13,7 @@ import android.hardware.display.VirtualDisplay
 import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
+import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Binder
 import android.os.Build
@@ -149,9 +150,8 @@ class ScreenCaptureService : Service() {
         worker = Handler(workerThread!!.looper)
         val projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val captureHandler = requireNotNull(worker) { "No se pudo iniciar el hilo de captura." }
-        val activeProjection = requireNotNull(
-            projectionManager.getMediaProjection(resultCode, resultData)
-        ) { "Android no entregó una sesión de MediaProjection válida." }
+        val activeProjection: MediaProjection = projectionManager.getMediaProjection(resultCode, resultData)
+            ?: throw IllegalStateException("Android no entregó una sesión de MediaProjection válida.")
         projection = activeProjection
         activeProjection.registerCallback(projectionCallback, captureHandler)
         reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
