@@ -45,8 +45,32 @@ object CharacterErrorRateCalculator {
         )
     }
 
-    private fun normalizedCodePoints(value: String): IntArray =
-        Normalizer.normalize(value, Normalizer.Form.NFC).codePoints().toArray()
+    private fun normalizedCodePoints(value: String): IntArray {
+        val normalized = Normalizer.normalize(value, Normalizer.Form.NFC)
+        val points = IntArray(normalized.length)
+        var inputIndex = 0
+        var outputIndex = 0
+
+        while (inputIndex < normalized.length) {
+            val first = normalized[inputIndex]
+            if (
+                Character.isHighSurrogate(first) &&
+                inputIndex + 1 < normalized.length &&
+                Character.isLowSurrogate(normalized[inputIndex + 1])
+            ) {
+                val second = normalized[inputIndex + 1]
+                points[outputIndex++] =
+                    0x10000 + ((first.code - 0xD800) shl 10) + (second.code - 0xDC00)
+                inputIndex += 2
+            } else {
+                // Preserve unpaired surrogates as individual UTF-16 values.
+                points[outputIndex++] = first.code
+                inputIndex += 1
+            }
+        }
+
+        return points.copyOf(outputIndex)
+    }
 
     private fun levenshteinDistance(reference: IntArray, hypothesis: IntArray): Int {
         if (reference.isEmpty()) return hypothesis.size
