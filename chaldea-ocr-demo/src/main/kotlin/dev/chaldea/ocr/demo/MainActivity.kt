@@ -406,18 +406,18 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun enqueueCaptureFrame(bitmap: Bitmap) {
+    private fun enqueueCaptureFrame(frame: CaptureFrame) {
         synchronized(captureLock) {
             if (destroyed) {
-                bitmap.recycle()
+                frame.bitmap.recycle()
                 return
             }
-            pendingCaptureFrame.getAndSet(bitmap)?.recycle()
+            pendingCaptureFrame.getAndSet(frame)?.bitmap?.recycle()
             if (captureOcrRunning.compareAndSet(false, true)) {
                 runCatching { worker.execute { drainCaptureFrames() } }
                     .onFailure {
                         captureOcrRunning.set(false)
-                        pendingCaptureFrame.getAndSet(null)?.recycle()
+                        pendingCaptureFrame.getAndSet(null)?.bitmap?.recycle()
                     }
             }
         }
@@ -429,27 +429,75 @@ class MainActivity : Activity() {
                 val frame = pendingCaptureFrame.getAndSet(null) ?: break
                 try {
                     val engine = paddleEngine ?: PaddleOcrEngine(PaddleModelFiles(modelRoot)).also { paddleEngine = it }
-                    val result = engine.recognize(
-                        OcrInput(frame),
-                        OcrOptions(languageTags = listOf("ja"), maxRegions = 256, writingDirection = OcrWritingDirection.HORIZONTAL),
+                    val roiResult = engine.recognize(
+                        OcrInput(frame.bitmap),
+                        OcrOptions(
+                            languageTags = listOf("ja"),
+                            maxRegions = 256,
+                            writingDirection = OcrWritingDirection.HORIZONTAL,
+                        ),
+                    )
+                    val blocks = DialogueBlockAssembler.assemble(
+                        roiResult.regions,
+                        roiResult.imageWidth,
+                        roiResult.imageHeight,
+                    )
+                    val screenRegions = blocks.map { block ->
+                        val bounds = block.region.bounds
+                        TextRegion(
+                            text = block.region.text,
+                            bounds = TextBounds(
+                                bounds.left + frame.roiLeft,
+                                bounds.top + frame.roiTop,
+                                bounds.right + frame.roiLeft,
+                                bounds.bottom + frame.roiTop,
+                            ),
+                            confidence = block.region.confidence,
+                            languageTag = block.region.languageTag,
+                        )
+                    }
+                    val screenResult = OcrResult(
+                        imageWidth = frame.screenWidth,
+                        imageHeight = frame.screenHeight,
+                        regions = screenRegions,
+                        engineId = roiResult.engineId,
+                        processingTimeMillis = roiResult.processingTimeMillis,
                     )
                     val report = buildString {
-                        append("Captura continua · ").append(result.imageWidth).append(" × ").append(result.imageHeight)
-                        append("\nRegiones: ").append(result.regions.size)
-                        append("\nOCR: ").append(result.processingTimeMillis ?: -1).append(" ms")
+                        append("Captura FGO · ").append(frame.screenWidth).append(" × ").append(frame.screenHeight)
+                        append("\nRegiones OCR: ").append(roiResult.regions.size)
+                        append("\nBloques de diálogo: ").append(screenRegions.size)
+                        append("\nOCR: ").append(roiResult.processingTimeMillis ?: -1).append(" ms")
+                        append("\nCoordenadas: pantalla completa")
                         append("\n\n")
-                        append(result.regions.joinToString("\n") { it.text })
+                        if (screenRegions.isEmpty()) append("(No se detectó diálogo.)")
+                        else screenRegions.forEachIndexed { index, region ->
+                            append("BLOQUE ").append(index + 1).append("\n")
+                            append(region.text).append("\n")
+                            append("[x=").append(region.bounds.left).append("..").append(region.bounds.right)
+                                .append(", y=").append(region.bounds.top).append("..").append(region.bounds.bottom)
+                                .append("]\n\n")
+                        }
                     }
                     postUi {
-                        lastOcrResult = result
+                        lastOcrResult = screenResult
                         output.text = report
-                        status.text = if (result.regions.isEmpty()) "Sin texto nuevo en la región de diálogo." else "Texto actualizado desde FGO."
-                        translateButton.isEnabled = translatorApiKey().isNotBlank() && result.regions.isNotEmpty()
+                        status.text = if (screenRegions.isEmpty()) {
+                            "Sin diálogo nuevo en la región capturada."
+                        } else {
+                            "Diálogo detectado. Traducción automática en curso…"
+                        }
+                        translateButton.isEnabled = translatorApiKey().isNotBlank() && screenRegions.isNotEmpty()
+                    }
+                    if (screenRegions.isEmpty()) {
+                        postUi { captureService?.hideTranslation() }
+                    } else {
+                        scheduleAutomaticTranslation(screenResult)
                     }
                 } catch (error: Exception) {
                     postUi { status.text = "Error OCR en captura: " + (error.message ?: error.javaClass.simpleName) }
                 } finally {
-                    frame.recycle()
+                    frame.bitmap.recycle()
                 }
             }
         } finally {
@@ -458,10 +506,51 @@ class MainActivity : Activity() {
                 runCatching { worker.execute { drainCaptureFrames() } }
                     .onFailure {
                         captureOcrRunning.set(false)
-                        pendingCaptureFrame.getAndSet(null)?.recycle()
+                        pendingCaptureFrame.getAndSet(null)?.bitmap?.recycle()
                     }
             }
         }
+    }
+
+    private fun scheduleAutomaticTranslation(result: OcrResult) {
+        if (!autoTranslateEnabled) return
+        val key = translatorApiKey()
+        if (key.isBlank()) {
+            postUi { status.text = "OCR listo. Configura ChaldeaTranslator para activar la traducción automática." }
+            return
+        }
+        val source = result.regions.joinToString("\n") { it.text.trim() }
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(source.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        if (fingerprint == lastTranslatedFingerprint || fingerprint == lastScheduledFingerprint) return
+
+        lastScheduledFingerprint = fingerprint
+        pendingTranslation.set(TranslationRequest(result, fingerprint))
+        pendingTranslationFuture?.cancel(false)
+        pendingTranslationFuture = translationScheduler.schedule({
+            val request = pendingTranslation.getAndSet(null) ?: return@schedule
+            try {
+                val translated = ChaldeaTranslatorClient().translateDetailed(request.result, key)
+                if (request.fingerprint == lastScheduledFingerprint) {
+                    lastTranslatedFingerprint = request.fingerprint
+                    postUi {
+                        if (request.fingerprint == lastScheduledFingerprint) {
+                            captureService?.showTranslation(translated)
+                            status.text = "Traducción actualizada · ${translated.size} bloques."
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                if (request.fingerprint == lastScheduledFingerprint) {
+                    lastScheduledFingerprint = ""
+                    postUi {
+                        status.text = "Error de traducción automática: " +
+                            (error.message ?: error.javaClass.simpleName)
+                    }
+                }
+            }
+        }, 500, TimeUnit.MILLISECONDS)
     }
 
     private fun translatorApiKey(): String =
