@@ -10,6 +10,7 @@ import dev.chaldea.ocr.TextRegion
  * OCR region and labels uncertain text as OTHER instead of silently dropping it.
  */
 enum class GameTextKind {
+    SPEAKER,
     DIALOGUE,
     LOCATION,
     UI,
@@ -29,6 +30,7 @@ object GameTextLayout {
         "menu", "summon", "enhance", "formation", "shop", "battle", "quest",
         "master mission", "event", "friend", "friends", "support", "party",
         "inventory", "back", "close", "help", "select", "confirm", "cancel",
+        "log", "auto", "skip", "read", "voice",
     )
     private val fgoMenuLabels = listOf(
         "サーヴァント強化",
@@ -46,6 +48,13 @@ object GameTextLayout {
     fun classify(region: TextRegion, imageWidth: Int, imageHeight: Int): GameTextKind {
         val text = region.text.trim()
         if (text.isEmpty()) return GameTextKind.OTHER
+
+        // FGO's speaker plate sits immediately above the lower dialogue panel.
+        // Use normalized geometry so the profile survives different resolutions.
+        if (isFgoSpeakerLabel(region, imageWidth, imageHeight)) {
+            return GameTextKind.SPEAKER
+        }
+
         val normalizedEnglish = text.lowercase(java.util.Locale.ROOT)
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ")
@@ -54,6 +63,12 @@ object GameTextLayout {
             fgoMenuLabels.any(text::contains) || isTinyNoise(text)
         ) {
             return GameTextKind.UI
+        }
+
+        // Dialogue geometry takes precedence over keyword-based location guesses:
+        // ordinary dialogue can contain kanji also used in place names.
+        if (isFgoDialogueLine(region, imageWidth, imageHeight)) {
+            return GameTextKind.DIALOGUE
         }
 
         if (locationTokens.any { token ->
@@ -74,6 +89,45 @@ object GameTextLayout {
             return GameTextKind.LOCATION
         }
         return GameTextKind.OTHER
+    }
+
+    private fun isFgoSpeakerLabel(region: TextRegion, imageWidth: Int, imageHeight: Int): Boolean {
+        if (imageWidth <= 0 || imageHeight <= 0) return false
+        val text = region.text.trim()
+        val codePoints = text.codePointCount(0, text.length)
+        if (codePoints !in 2..24) return false
+
+        val centerX = (region.bounds.left + region.bounds.right) / 2f / imageWidth
+        val centerY = (region.bounds.top + region.bounds.bottom) / 2f / imageHeight
+        val widthRatio = region.bounds.width.toFloat() / imageWidth
+        val heightRatio = region.bounds.height.toFloat() / imageHeight
+        val unknownSpeaker = text.matches(Regex("""^[?？]{2,8}$"""))
+        val nameLike = text.any {
+            it in 'A'..'Z' || it in 'a'..'z' ||
+                it in '\u3040'..'\u30ff' || it in '\u4e00'..'\u9fff'
+        }
+        return centerX <= 0.40f &&
+            centerY in 0.64f..0.79f &&
+            widthRatio <= 0.34f &&
+            heightRatio <= 0.11f &&
+            (unknownSpeaker || nameLike)
+    }
+
+    private fun isFgoDialogueLine(region: TextRegion, imageWidth: Int, imageHeight: Int): Boolean {
+        if (imageWidth <= 0 || imageHeight <= 0) return false
+        val text = region.text.trim()
+        if (text.codePointCount(0, text.length) < 2) return false
+        val centerY = (region.bounds.top + region.bounds.bottom) / 2f / imageHeight
+        val centerX = (region.bounds.left + region.bounds.right) / 2f / imageWidth
+        val widthRatio = region.bounds.width.toFloat() / imageWidth
+        val hasJapaneseOrLatin = text.any {
+            it in 'A'..'Z' || it in 'a'..'z' ||
+                it in '\u3040'..'\u30ff' || it in '\u4e00'..'\u9fff'
+        }
+        return centerY in 0.76f..0.97f &&
+            centerX >= 0.12f &&
+            widthRatio >= 0.10f &&
+            hasJapaneseOrLatin
     }
 
     fun group(result: OcrResult): List<GameTextGroup> {

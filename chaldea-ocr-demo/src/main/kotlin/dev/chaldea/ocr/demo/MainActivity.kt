@@ -290,6 +290,7 @@ class MainActivity : Activity() {
                 val groups = GameTextLayout.group(result)
                 val groupLines = groups.flatMap { group ->
                     val heading = when (group.kind) {
+                        GameTextKind.SPEAKER -> "PERSONAJE"
                         GameTextKind.DIALOGUE -> "DIÁLOGO"
                         GameTextKind.LOCATION -> "LUGARES / HISTORIA"
                         GameTextKind.UI -> "INTERFAZ"
