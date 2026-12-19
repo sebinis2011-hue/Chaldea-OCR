@@ -1,0 +1,97 @@
+name: OCR benchmark harness
+
+on:
+  push:
+    branches:
+      - test/ocr-engine-comparison
+  pull_request:
+    branches:
+      - feature/fgo-event-dialogue-profile
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ocr-benchmark-harness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness-smoke:
+    name: Validate OCR benchmark harness (synthetic fixtures only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Japanese font and Pillow
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+          python -m pip install --upgrade pip
+          python -m pip install "Pillow>=10.0.0"
+
+      - name: Compile benchmark scripts
+        run: |
+          python -m py_compile \
+            benchmarks/ocr_engines/make_synthetic_fixtures.py \
+            benchmarks/ocr_engines/run_meiki.py \
+            benchmarks/ocr_engines/run_ppocrv6.py \
+            benchmarks/ocr_engines/score_cer.py \
+            benchmarks/ocr_engines/download_public_smoke.py
+
+      - name: Generate synthetic Japanese and English fixtures
+        run: |
+          python benchmarks/ocr_engines/make_synthetic_fixtures.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("benchmarks/ocr_engines/fixtures/synthetic")
+          data = json.loads((root / "ground_truth.json").read_text(encoding="utf-8"))
+          languages = {row["language"] for row in data}
+          assert len(data) == 5, f"Expected 5 synthetic fixtures, got {len(data)}"
+          assert languages == {"ja", "en"}, f"Missing language coverage: {languages}"
+          for row in data:
+              assert (root / row["image"]).is_file(), row["image"]
+              assert row["lines"] and all(row["lines"]), row["image"]
+          print(f"PASS: {len(data)} synthetic fixtures; languages={sorted(languages)}")
+          PY
+
+      - name: Self-test CER scorer against exact synthetic references
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("benchmarks/ocr_engines/fixtures/synthetic")
+          truth = json.loads((root / "ground_truth.json").read_text(encoding="utf-8"))
+          results = [
+              {
+                  "image": row["image"],
+                  "engine": "identity-self-test",
+                  "elapsed_ms": 0,
+                  "lines": [{"text": line, "confidence": 1.0, "bbox": None}
+                            for line in row["lines"]],
+              }
+              for row in truth
+          ]
+          out = Path("benchmarks/ocr_engines/results/identity-self-test.json")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+          PY
+          python benchmarks/ocr_engines/score_cer.py \
+            --ground-truth benchmarks/ocr_engines/fixtures/synthetic/ground_truth.json \
+            --results benchmarks/ocr_engines/results/identity-self-test.json | tee "$RUNNER_TEMP/cer-self-test.log"
+          grep -q "SUMMARY: matched=5/5 CER=0.0000" "$RUNNER_TEMP/cer-self-test.log"
+
+      - name: State validation boundary
+        run: |
+          echo "PASS: harness generation and CER scorer self-test."
+          echo "This workflow does not run MeikiOCR or PP-OCRv6 model inference."
+          echo "Synthetic CER is not evidence of real FGO OCR accuracy."
