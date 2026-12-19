@@ -148,12 +148,15 @@ class ScreenCaptureService : Service() {
         workerThread = HandlerThread("ChaldeaScreenCapture").also { it.start() }
         worker = Handler(workerThread!!.looper)
         val projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = projectionManager.getMediaProjection(resultCode, resultData).also { media ->
-            media.registerCallback(projectionCallback, worker)
-        }
+        val captureHandler = requireNotNull(worker) { "No se pudo iniciar el hilo de captura." }
+        val activeProjection = requireNotNull(
+            projectionManager.getMediaProjection(resultCode, resultData)
+        ) { "Android no entregó una sesión de MediaProjection válida." }
+        projection = activeProjection
+        activeProjection.registerCallback(projectionCallback, captureHandler)
         reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
-        reader!!.setOnImageAvailableListener({ source -> consumeLatest(source) }, worker)
-        virtualDisplay = projection!!.createVirtualDisplay(
+        reader!!.setOnImageAvailableListener({ source -> consumeLatest(source) }, captureHandler)
+        virtualDisplay = activeProjection.createVirtualDisplay(
             "ChaldeaOCR",
             screenWidth,
             screenHeight,
