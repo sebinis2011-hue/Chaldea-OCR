@@ -114,8 +114,9 @@ class MainActivity : Activity() {
             text = "Iniciar captura continua"
             isEnabled = false
             setOnClickListener {
-                if (captureService != null) {
+                if (captureBound) {
                     captureService?.stop()
+                    if (captureService == null) status.text = "Preparando la parada de captura…"
                 } else {
                     requestScreenCapture()
                 }
@@ -331,6 +332,7 @@ class MainActivity : Activity() {
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
             captureBound = bindService(intent, captureConnection, BIND_AUTO_CREATE)
+            check(captureBound) { "No se pudo enlazar el servicio de captura." }
             captureButton.text = "Detener captura continua"
             captureButton.isEnabled = true
             status.text = "Captura activa. Solo se analiza la región inferior cuando cambia."
@@ -473,6 +475,7 @@ class MainActivity : Activity() {
         pendingCaptureFrame.getAndSet(null)?.recycle()
         captureService?.setListener(null)
         captureService?.stop()
+        stopService(Intent(this, ScreenCaptureService::class.java))
         if (captureBound) {
             runCatching { unbindService(captureConnection) }
             captureBound = false
