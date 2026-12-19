@@ -1,0 +1,82 @@
+name: OCR Manga v0.3 real-engine smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/visual-novel-illustration-ocr
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ocr-manga-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manga-smoke:
+    name: Run PP-OCRv6 Manga v0.3 ONNX inference (CPU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install ONNX/OpenVINO smoke dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "openvino>=2025.0" "opencv-python-headless>=4.10" "numpy>=1.26" "pyclipper>=1.3.0" "huggingface_hub>=0.30"
+
+      - name: Download public smoke image
+        run: |
+          python benchmarks/ocr_engines/download_public_smoke.py
+          test -s benchmarks/ocr_engines/fixtures/meiki_demo_example.jpg
+
+      - name: Prepare pinned upstream Manga v0.3 runner
+        run: |
+          python benchmarks/ocr_engines/prepare_ppocrv6_manga.py \
+            --output benchmarks/ocr_engines/upstream_ppocrv6/onnx_openvino.py
+          python -m py_compile \
+            benchmarks/ocr_engines/prepare_ppocrv6_manga.py \
+            benchmarks/ocr_engines/run_ppocrv6.py
+
+      - name: Execute actual Manga v0.3 inference
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: |
+          python benchmarks/ocr_engines/run_ppocrv6.py \
+            --input benchmarks/ocr_engines/fixtures/meiki_demo_example.jpg \
+            --upstream-script benchmarks/ocr_engines/upstream_ppocrv6/onnx_openvino.py \
+            --output benchmarks/ocr_engines/results/ppocrv6-manga-smoke.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("benchmarks/ocr_engines/results/ppocrv6-manga-smoke.json")
+          rows = json.loads(path.read_text(encoding="utf-8"))
+          assert rows, "No image records returned"
+          assert not rows[0].get("error"), rows[0].get("error")
+          lines = rows[0].get("lines", [])
+          assert lines, "Manga v0.3 returned no parsed text lines"
+          assert all(line.get("bbox") and len(line["bbox"]) == 4 for line in lines)
+          print(f"PASS: {len(lines)} Manga v0.3 text lines")
+          print("\\n".join(line["text"] for line in lines))
+          print(f"End-to-end process time: {rows[0]['elapsed_ms']:.2f} ms (includes model loading)")
+          print("Peak RSS is intentionally not reported by this subprocess adapter.")
+          PY
+
+      - name: Upload Manga smoke outputs (best effort)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppocrv6-manga-v03-smoke
+          path: |
+            benchmarks/ocr_engines/results/ppocrv6-manga-smoke.json
+            benchmarks/ocr_engines/upstream_ppocrv6/onnx_openvino.py.source.json
+            benchmarks/ocr_engines/fixtures/meiki_demo_example.jpg.source.json
+          if-no-files-found: warn
+          retention-days: 14
