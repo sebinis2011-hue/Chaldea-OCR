@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - test/ocr-real-engine-validation
+      - feature/visual-novel-illustration-ocr
 
 permissions:
   contents: read
@@ -61,13 +62,17 @@ jobs:
           assert lines, "MeikiOCR returned no text lines for the upstream demo image"
           text = "\\n".join(line.get("text", "") for line in lines)
           assert text.strip(), "MeikiOCR output contains no recognized text"
+          assert rows[0].get("peak_memory_mb") is not None
+          assert all("char_confidences" in line for line in lines)
           print(f"PASS: {len(lines)} recognized lines")
           print(text)
           print(f"Elapsed: {rows[0].get('elapsed_ms')} ms")
+          print(f"Peak RSS: {rows[0].get('peak_memory_mb')} MiB")
           PY
 
-      - name: Upload smoke results
+      - name: Upload smoke results (best effort)
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: meikiocr-real-inference-smoke
