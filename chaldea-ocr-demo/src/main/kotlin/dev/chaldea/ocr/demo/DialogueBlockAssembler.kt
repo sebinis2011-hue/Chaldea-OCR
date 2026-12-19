@@ -44,9 +44,13 @@ object DialogueBlockAssembler {
         val paragraphs = mutableListOf<MutableList<Line>>()
         orderedLines.forEach { line ->
             val previous = paragraphs.lastOrNull()
-            val previousBounds = previous?.let { union(it.map(Line::bounds)) }
-            if (previousBounds != null && sameParagraph(previousBounds, line.bounds, imageWidth)) {
-                previous += line
+            if (previous != null) {
+                val previousBounds = union(previous.map(Line::bounds))
+                if (sameParagraph(previousBounds, line.bounds, imageWidth)) {
+                    previous.add(line)
+                } else {
+                    paragraphs += mutableListOf(line)
+                }
             } else {
                 paragraphs += mutableListOf(line)
             }
