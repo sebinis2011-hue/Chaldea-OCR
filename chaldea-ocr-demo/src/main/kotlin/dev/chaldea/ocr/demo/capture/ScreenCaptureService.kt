@@ -157,11 +157,16 @@ class ScreenCaptureService : Service() {
             val roiHeight = max(1, screenHeight - roiTop)
             val samples = sampleLuminance(buffer, plane.rowStride, plane.pixelStride, roiLeft, roiTop, roiWidth, roiHeight)
             if (!gate.shouldProcess(roiWidth, roiHeight, samples)) return
-            bitmap = copyRoi(buffer, plane.rowStride, plane.pixelStride, roiLeft, roiTop, roiWidth, roiHeight)
-            val delivered = bitmap
-            bitmap = null
-            listener?.onFrame(delivered, SystemClock.elapsedRealtime(), screenWidth, screenHeight)
-                ?: delivered.recycle()
+            val delivered = copyRoi(buffer, plane.rowStride, plane.pixelStride, roiLeft, roiTop, roiWidth, roiHeight)
+            bitmap = delivered
+            val target = listener
+            if (target == null) {
+                delivered.recycle()
+                bitmap = null
+            } else {
+                target.onFrame(delivered, SystemClock.elapsedRealtime(), screenWidth, screenHeight)
+                bitmap = null
+            }
         } catch (error: Exception) {
             stopCapture("Error al leer un fotograma: ${error.message ?: error.javaClass.simpleName}")
         } finally {
