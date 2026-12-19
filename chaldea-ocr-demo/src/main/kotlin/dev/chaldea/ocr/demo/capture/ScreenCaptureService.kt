@@ -81,6 +81,7 @@ class ScreenCaptureService : Service() {
     private var screenWidth = 0
     private var screenHeight = 0
     private var densityDpi = 0
+    private var lastFrameDeliveredAt = 0L
 
     override fun onBind(intent: Intent?): IBinder = binder
 
@@ -170,6 +171,8 @@ class ScreenCaptureService : Service() {
         var bitmap: Bitmap? = null
         try {
             image = source.acquireLatestImage() ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastFrameDeliveredAt < MIN_FRAME_INTERVAL_MS) return
             val plane = image.planes.firstOrNull() ?: return
             val buffer = plane.buffer
             val roiLeft = (screenWidth / 10)
@@ -185,7 +188,8 @@ class ScreenCaptureService : Service() {
                 delivered.recycle()
                 bitmap = null
             } else {
-                target.onFrame(delivered, SystemClock.elapsedRealtime(), screenWidth, screenHeight, roiLeft, roiTop)
+                target.onFrame(delivered, now, screenWidth, screenHeight, roiLeft, roiTop)
+                lastFrameDeliveredAt = now
                 bitmap = null
             }
         } catch (error: Exception) {
@@ -252,6 +256,7 @@ class ScreenCaptureService : Service() {
         try { projection?.stop() } catch (_: Exception) {}
         projection = null
         gate.reset()
+        lastFrameDeliveredAt = 0L
         mainHandler.post {
             runCatching { overlay?.close() }
             overlay = null
@@ -309,7 +314,8 @@ class ScreenCaptureService : Service() {
         private const val CHANNEL_ID = "chaldea_screen_capture"
         private const val NOTIFICATION_ID = 8201
         private const val ROI_TOP_RATIO = 0.58f
-        private const val SAMPLE_COLUMNS = 12
-        private const val SAMPLE_ROWS = 8
+        private const val SAMPLE_COLUMNS = 32
+        private const val SAMPLE_ROWS = 24
+        private const val MIN_FRAME_INTERVAL_MS = 400L
     }
 }
