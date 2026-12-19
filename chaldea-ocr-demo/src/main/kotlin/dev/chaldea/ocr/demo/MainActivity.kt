@@ -297,8 +297,11 @@ class MainActivity : Activity() {
                     }
                     listOf("[$heading · ${group.regions.size}]") +
                         group.regions.mapIndexed { index, region ->
-                            "  ${index + 1}. ${region.text}  [" +
-                                region.bounds.left + "," + region.bounds.top +
+                            "  ${index + 1}. ${region.text} [confianza " +
+                                (region.confidence?.let {
+                                    String.format(java.util.Locale.US, "%.3f", it)
+                                } ?: "N/D") +
+                                "] [" + region.bounds.left + "," + region.bounds.top +
                                 " - " + region.bounds.right + "," + region.bounds.bottom + "]"
                         }
                 }
@@ -444,6 +447,10 @@ class MainActivity : Activity() {
                         append("\n").append(index + 1).append(". [")
                             .append(region.bounds.left).append(",").append(region.bounds.top)
                             .append(" - ").append(region.bounds.right).append(",").append(region.bounds.bottom)
+                            .append("] [confianza ")
+                            .append(region.confidence?.let {
+                                String.format(java.util.Locale.US, "%.3f", it)
+                            } ?: "N/D")
                             .append("] ").append(region.text)
                     }
                     if (validation.errors.isNotEmpty()) append("\n\n⚠ Errores: ").append(validation.errors.joinToString("; "))
