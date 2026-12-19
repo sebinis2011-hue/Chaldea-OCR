@@ -242,6 +242,15 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture(reason: String) {
+        val handler = worker
+        if (handler != null && Looper.myLooper() != handler.looper) {
+            handler.post { stopCaptureOnCaptureThread(reason) }
+            return
+        }
+        stopCaptureOnCaptureThread(reason)
+    }
+
+    private fun stopCaptureOnCaptureThread(reason: String) {
         if (!stopped.compareAndSet(false, true)) {
             stopForegroundCompat()
             stopSelf()
