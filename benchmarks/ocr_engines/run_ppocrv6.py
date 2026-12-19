@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 LINE = re.compile(
-    r"^Line\\s+\\d+\\s+at\\s+\\((\\d+),\\s*(\\d+),\\s*(\\d+),\\s*(\\d+)\\):\\s*(.*)$"
+    r"^Line\s+\d+\s+at\s+\((\d+),\s*(\d+),\s*(\d+),\s*(\d+)\):\s*(.*)$"
 )
 
 
