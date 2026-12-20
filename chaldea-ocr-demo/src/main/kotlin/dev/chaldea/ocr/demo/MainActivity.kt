@@ -542,19 +542,20 @@ class MainActivity : Activity() {
         pendingTranslationFuture?.cancel(false)
         pendingTranslationFuture = translationScheduler.schedule({
             val request = pendingTranslation.getAndSet(null) ?: return@schedule
-            try {
-                val blocks = translationEngine?.translateDetailed(request.result) ?: error("Motor local no cargado.")
-                if (autoTranslateEnabled && request.fingerprint == lastScheduledFingerprint) {
-                    lastTranslatedFingerprint = request.fingerprint
-                    postUi { captureService?.showTranslation(blocks); status.text = "Traducción local actualizada." }
+            worker.execute {
+                try {
+                    val blocks = translationEngine?.translateDetailed(request.result) ?: error("Motor local no cargado.")
+                    if (autoTranslateEnabled && request.fingerprint == lastScheduledFingerprint) {
+                        lastTranslatedFingerprint = request.fingerprint
+                        postUi { captureService?.showTranslation(blocks); status.text = "Traducción local actualizada." }
+                    }
+                } catch (error: Exception) {
+                    lastScheduledFingerprint = ""
+                    postUi { status.text = "Error de traducción local: " + (error.message ?: error.javaClass.simpleName) }
                 }
-            } catch (error: Exception) {
-                lastScheduledFingerprint = ""
-                postUi { status.text = "Error de traducción local: " + (error.message ?: error.javaClass.simpleName) }
             }
         }, 500, TimeUnit.MILLISECONDS)
     }
-
     private fun pickTranslationModel() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
         startActivityForResult(intent, PICK_MODEL)
