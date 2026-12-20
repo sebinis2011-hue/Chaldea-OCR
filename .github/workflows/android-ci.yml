@@ -187,13 +187,13 @@ jobs:
       # Actions artifact storage can be exhausted independently of the build.
       # Publish the preview APK/AARs as a private-repository GitHub prerelease instead.
       - name: Publish installable preview release
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feature/live-screen-capture-p0'
+        if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/feature/live-screen-capture-p0' || github.ref == 'refs/heads/feature/unified-android-llama-jni')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="chaldea-ocr-preview-${GITHUB_RUN_NUMBER}"
+          tag="chaldea-unified-preview-${GITHUB_RUN_NUMBER}"
           gh release create "$tag" dist/* \
-            --title "Chaldea OCR preview ${GITHUB_RUN_NUMBER}" \
+            --title "Chaldea unified preview ${GITHUB_RUN_NUMBER}" \
             --notes "Automated Android preview build from ${GITHUB_SHA}. Not a stable release. Install and validate on a physical Android device before relying on it." \
             --prerelease
 
