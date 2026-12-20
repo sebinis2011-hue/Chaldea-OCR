@@ -77,11 +77,20 @@ class ChaldeaTranslatorClient(baseUrl: String = "http://127.0.0.1:8000") {
                 throw IllegalStateException(detail?.takeIf { it.isNotBlank() } ?: "HTTP $code del traductor.")
             }
             val response = JSONObject(body)
-            val translated = response.optJSONArray("regions") ?: JSONArray()
+            val translated = response.optJSONArray("regions")
+                ?: throw IllegalStateException("La respuesta no contiene la lista de regiones traducidas.")
+            require(translated.length() == selected.size) {
+                "Respuesta incompleta del traductor: se esperaban ${selected.size} regiones y llegaron ${translated.length()}."
+            }
             return buildList {
                 for (index in 0 until translated.length()) {
-                    val item = translated.optJSONObject(index) ?: continue
-                    val source = selected.getOrNull(index) ?: continue
+                    val item = translated.optJSONObject(index)
+                        ?: throw IllegalStateException("La región traducida #${index + 1} no es válida.")
+                    val source = selected[index]
+                    val translatedText = item.optString("translation").trim()
+                    require(translatedText.isNotEmpty()) {
+                        "El traductor devolvió vacía la región #${index + 1}."
+                    }
                     val box = item.optJSONObject("bounds")
                     val bounds = if (box != null) {
                         runCatching {
@@ -98,7 +107,7 @@ class ChaldeaTranslatorClient(baseUrl: String = "http://127.0.0.1:8000") {
                     add(
                         TranslatedBlock(
                             originalText = item.optString("original_text", source.text),
-                            translation = item.optString("translation").trim(),
+                            translation = translatedText,
                             bounds = bounds,
                             valid = item.optBoolean("valid", true),
                             errors = errors,
