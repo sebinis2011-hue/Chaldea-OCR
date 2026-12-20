@@ -213,10 +213,24 @@ class MainActivity : Activity() {
                 )
                 PaddleModelFiles(modelRoot).validate()
                 modelsReady = true
+                val savedModel = getSharedPreferences("chaldea_local", MODE_PRIVATE).getString("model_path", null)
+                if (savedModel != null && File(savedModel).isFile) {
+                    runCatching {
+                        val engine = LlamaTranslationEngine(this)
+                        engine.load(File(savedModel))
+                        translationEngine?.close()
+                        translationEngine = engine
+                        translationReady = true
+                    }.onFailure { error ->
+                        postUi { status.text = "OCR listo. No se pudo cargar el modelo guardado: " + (error.message ?: "error") }
+                    }
+                }
                 postUi {
-                    status.text = "Modelos PP-OCRv6-small listos. Selecciona una captura."
+                    status.text = if (translationReady) "OCR y traducción local listos."
+                        else "OCR listo. Importa un modelo GGUF para activar la traducción local."
                     chooseButton.isEnabled = true
                     captureButton.isEnabled = true
+                    translateButton.isEnabled = translationReady
                 }
             } catch (error: Exception) {
                 postUi {
@@ -307,6 +321,10 @@ class MainActivity : Activity() {
                 return
             }
             startContinuousCapture(resultCode, data)
+            return
+        }
+        if (requestCode == PICK_MODEL) {
+            if (resultCode == RESULT_OK) data?.data?.let(::importTranslationModel)
             return
         }
         if (requestCode != PICK_IMAGE || resultCode != RESULT_OK) return
@@ -686,6 +704,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val PICK_IMAGE = 42
+        private const val PICK_MODEL = 45
         private const val REQUEST_CAPTURE = 43
         private const val REQUEST_OVERLAY = 44
         private const val MAX_DECODE_DIMENSION = 4096
