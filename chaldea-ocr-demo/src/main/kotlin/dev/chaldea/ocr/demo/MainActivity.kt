@@ -1,7 +1,6 @@
 package dev.chaldea.ocr.demo
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.ComponentName
 import android.content.ServiceConnection
@@ -15,9 +14,7 @@ import android.media.projection.MediaProjectionManager
 import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.text.InputType
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.chaldea.ocr.OcrInput
@@ -60,7 +57,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var chooseButton: Button
-    private lateinit var configureTranslatorButton: Button
+    private lateinit var importModelButton: Button
     private lateinit var translateButton: Button
     private lateinit var captureButton: Button
     private lateinit var autoTranslateButton: Button
@@ -105,6 +102,9 @@ class MainActivity : Activity() {
     }
     private var lastOcrResult: OcrResult? = null
     @Volatile private var modelsReady = false
+    @Volatile private var translationReady = false
+    private var translationEngine: LlamaTranslationEngine? = null
+    private val translationModelFile by lazy { File(filesDir, "models/active-model.gguf") }
     @Volatile private var destroyed = false
     // Accessed only on the single worker thread, including the queued close in onDestroy().
     private var paddleEngine: PaddleOcrEngine? = null
@@ -166,8 +166,8 @@ class MainActivity : Activity() {
             }
         }
         configureTranslatorButton = Button(this).apply {
-            text = "Configurar ChaldeaTranslator"
-            setOnClickListener { configureTranslator() }
+            text = "Importar modelo GGUF"
+            setOnClickListener { pickTranslationModel() }
         }
         translateButton = Button(this).apply {
             text = "Traducir texto reconocido"
@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         root.addView(chooseButton)
         root.addView(captureButton)
         root.addView(autoTranslateButton)
-        root.addView(configureTranslatorButton)
+        root.addView(importModelButton)
         root.addView(translateButton)
         val scroll = ScrollView(this)
         scroll.addView(output)
@@ -356,7 +356,7 @@ class MainActivity : Activity() {
                     status.text = "Reconocimiento terminado."
                     output.text = report
                     chooseButton.isEnabled = true
-                    translateButton.isEnabled = translatorApiKey().isNotBlank()
+                    translateButton.isEnabled = translationReady
                 }
             } catch (error: Exception) {
                 postUi {
