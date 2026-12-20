@@ -4,9 +4,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <application
-        android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="false"
-        android:label="Chaldea OCR Test"
+        android:label="Chaldea Translator"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
