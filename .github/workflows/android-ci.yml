@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/live-screen-capture-p0]
   pull_request:
-    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc]
+    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc, feature/chaldea-translator-bridge]
   workflow_dispatch:
 
 concurrency:
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -184,18 +184,23 @@ jobs:
           cp chaldea-ocr/build/outputs/aar/chaldea-ocr-debug.aar dist/
           (cd dist && sha256sum *.apk *.aar > SHA256SUMS.txt)
 
-      - name: Upload installable APK and library AARs
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: chaldea-ocr-device-test
-          if-no-files-found: error
-          path: dist/
+      # Actions artifact storage can be exhausted independently of the build.
+      # Publish the preview APK/AARs as a private-repository GitHub prerelease instead.
+      - name: Publish installable preview release
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feature/live-screen-capture-p0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="chaldea-ocr-preview-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" dist/* \
+            --title "Chaldea OCR preview ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated Android preview build from ${GITHUB_SHA}. Not a stable release. Install and validate on a physical Android device before relying on it." \
+            --prerelease
 
       # GitHub-hosted runners sometimes lack usable KVM; keep emulator validation
       # manual so an emulator boot timeout cannot block the build or device APK.
       - name: Run Android instrumentation tests (manual dispatch)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen'
+        if: github.event_name == 'workflow_dispatch'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -211,16 +216,3 @@ jobs:
           script: |
             ocr_exit=0; paddle_exit=0; ./gradlew --no-daemon --stacktrace :chaldea-ocr:connectedDebugAndroidTest || ocr_exit=$?; adb logcat -d > ocr-instrumentation-logcat.txt; ./gradlew --no-daemon --stacktrace :chaldea-ocr-paddle:connectedDebugAndroidTest || paddle_exit=$?; adb logcat -d > paddle-instrumentation-logcat.txt; echo "Tesseract instrumentation exit code: $ocr_exit"; echo "PaddleOCR instrumentation exit code: $paddle_exit"; test "$ocr_exit" -eq 0 -a "$paddle_exit" -eq 0
 
-      - name: Upload Android instrumentation reports and logcat
-        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.head_ref == 'test/fgo-ui-strengthening-screen')
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-instrumentation-diagnostics
-          if-no-files-found: warn
-          path: |
-            chaldea-ocr/build/reports/androidTests/connected/debug/
-            chaldea-ocr/build/outputs/androidTest-results/connected/debug/
-            chaldea-ocr-paddle/build/reports/androidTests/connected/debug/
-            chaldea-ocr-paddle/build/outputs/androidTest-results/connected/debug/
-            ocr-instrumentation-logcat.txt
-            paddle-instrumentation-logcat.txt

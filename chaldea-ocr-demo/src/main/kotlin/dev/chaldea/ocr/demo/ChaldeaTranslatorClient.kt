@@ -1,13 +1,23 @@
 package dev.chaldea.ocr.demo
 
 import dev.chaldea.ocr.OcrResult
+import dev.chaldea.ocr.TextBounds
+import dev.chaldea.ocr.TextRegion
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 
-/** Local bridge. Sends OCR text and boxes only; screenshots remain on-device. */
+data class TranslatedBlock(
+    val originalText: String,
+    val translation: String,
+    val bounds: TextBounds,
+    val valid: Boolean = true,
+    val errors: List<String> = emptyList(),
+)
+
+/** Local bridge. Sends grouped OCR text and boxes only; screenshots remain on-device. */
 class ChaldeaTranslatorClient(baseUrl: String = "http://127.0.0.1:8000") {
     private val endpoint: String
 
@@ -23,17 +33,20 @@ class ChaldeaTranslatorClient(baseUrl: String = "http://127.0.0.1:8000") {
         endpoint = uri.toString() + "/v1/translate/ocr"
     }
 
-    fun translate(result: OcrResult, apiKey: String): String {
+    fun translateDetailed(result: OcrResult, apiKey: String): List<TranslatedBlock> {
         require(apiKey.isNotBlank()) { "Configura la clave API de ChaldeaTranslator." }
         val selected = result.regions.filter { it.text.isNotBlank() }.take(MAX_REGIONS)
-        require(selected.isNotEmpty()) { "El OCR no produjo regiones con texto." }
+        require(selected.isNotEmpty()) { "El OCR no produjo bloques con texto." }
 
         val regions = JSONArray()
         selected.forEachIndexed { index, region ->
             val bounds = JSONObject()
                 .put("left", region.bounds.left).put("top", region.bounds.top)
                 .put("right", region.bounds.right).put("bottom", region.bounds.bottom)
-            val item = JSONObject().put("id", "ocr-$index").put("text", region.text).put("bounds", bounds)
+            val item = JSONObject()
+                .put("id", "dialogue-$index")
+                .put("text", region.text)
+                .put("bounds", bounds)
             region.confidence?.let { item.put("confidence", it.toDouble()) }
             regions.put(item)
         }
@@ -42,7 +55,7 @@ class ChaldeaTranslatorClient(baseUrl: String = "http://127.0.0.1:8000") {
             .put("image_height", result.imageHeight)
             .put("engine_id", result.engineId)
             .put("content_type", "dialogue")
-            .put("context", "Captura de Fate/Grand Order. Conserva nombres propios y terminología oficial.")
+            .put("context", "Captura de Fate/Grand Order. Traduce cada bloque completo y conserva nombres propios, honoríficos y terminología oficial del glosario Fate.")
             .put("regions", regions)
 
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -64,34 +77,63 @@ class ChaldeaTranslatorClient(baseUrl: String = "http://127.0.0.1:8000") {
                 throw IllegalStateException(detail?.takeIf { it.isNotBlank() } ?: "HTTP $code del traductor.")
             }
             val response = JSONObject(body)
-            val translated = response.optJSONArray("regions") ?: JSONArray()
-            return buildString {
-                append("ChaldeaTranslator · ").append(response.optString("glossary", "glosario Fate"))
-                append("\nMotor OCR: ").append(response.optString("engine_id", result.engineId))
-                append("\nRegiones traducidas: ").append(translated.length())
-                if (result.regions.size > MAX_REGIONS) {
-                    append(" (primeras $MAX_REGIONS de ").append(result.regions.size).append(")")
-                }
-                append("\n\n")
+            val translated = response.optJSONArray("regions")
+                ?: throw IllegalStateException("La respuesta no contiene la lista de regiones traducidas.")
+            require(translated.length() == selected.size) {
+                "Respuesta incompleta del traductor: se esperaban ${selected.size} regiones y llegaron ${translated.length()}."
+            }
+            return buildList {
                 for (index in 0 until translated.length()) {
-                    val region = translated.getJSONObject(index)
-                    append(region.optString("original_text")).append("\n→ ")
-                    append(region.optString("translation")).append("\n")
-                    val box = region.optJSONObject("bounds")
-                    if (box != null) {
-                        append("[").append(box.optInt("left")).append(",").append(box.optInt("top"))
-                            .append(" - ").append(box.optInt("right")).append(",").append(box.optInt("bottom"))
-                            .append("]\n")
+                    val item = translated.optJSONObject(index)
+                        ?: throw IllegalStateException("La región traducida #${index + 1} no es válida.")
+                    val source = selected[index]
+                    val translatedText = item.optString("translation").trim()
+                    require(translatedText.isNotEmpty()) {
+                        "El traductor devolvió vacía la región #${index + 1}."
                     }
-                    if (!region.optBoolean("valid", true)) {
-                        append("⚠ Revisar terminología: ")
-                        append(region.optJSONArray("errors")?.join(", ") ?: "validación").append("\n")
-                    }
-                    append("\n")
+                    val box = item.optJSONObject("bounds")
+                    val bounds = if (box != null) {
+                        runCatching {
+                            TextBounds(
+                                box.optInt("left", source.bounds.left),
+                                box.optInt("top", source.bounds.top),
+                                box.optInt("right", source.bounds.right),
+                                box.optInt("bottom", source.bounds.bottom),
+                            )
+                        }.getOrDefault(source.bounds)
+                    } else source.bounds
+                    val errorsJson = item.optJSONArray("errors") ?: JSONArray()
+                    val errors = (0 until errorsJson.length()).mapNotNull { errorsJson.optString(it).takeIf(String::isNotBlank) }
+                    add(
+                        TranslatedBlock(
+                            originalText = item.optString("original_text", source.text),
+                            translation = translatedText,
+                            bounds = bounds,
+                            valid = item.optBoolean("valid", true),
+                            errors = errors,
+                        )
+                    )
                 }
             }
         } finally {
             connection.disconnect()
+        }
+    }
+
+    fun translate(result: OcrResult, apiKey: String): String {
+        val translated = translateDetailed(result, apiKey)
+        return buildString {
+            append("ChaldeaTranslator · ").append(translated.size).append(" bloques")
+            append("\n\n")
+            translated.forEach { block ->
+                append(block.originalText).append("\n→ ").append(block.translation).append("\n")
+                append("[")
+                    .append(block.bounds.left).append(",").append(block.bounds.top)
+                    .append(" - ").append(block.bounds.right).append(",").append(block.bounds.bottom)
+                    .append("]\n")
+                if (!block.valid) append("⚠ Revisar: ").append(block.errors.joinToString()).append("\n")
+                append("\n")
+            }
         }
     }
 
