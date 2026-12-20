@@ -93,7 +93,7 @@ Java_dev_chaldea_ocr_demo_LlamaNative_generate(JNIEnv * env, jobject, jstring pr
     }
     std::vector<llama_token> tokens(std::max<size_t>(1024, formatted.size() * 2));
     int32_t count = llama_tokenize(vocab, formatted.c_str(), static_cast<int32_t>(formatted.size()),
-                                   tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
+                                   tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     if (count < 0) {
         tokens.resize(static_cast<size_t>(-count));
         count = llama_tokenize(vocab, formatted.c_str(), static_cast<int32_t>(formatted.size()),
