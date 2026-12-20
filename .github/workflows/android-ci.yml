@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/live-screen-capture-p0]
+    branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/live-screen-capture-p0, feature/unified-android-llama-jni]
   pull_request:
-    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc, feature/chaldea-translator-bridge]
+    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc, feature/chaldea-translator-bridge, feature/live-screen-capture-p0, feature/unified-android-llama-jni]
   workflow_dispatch:
 
 concurrency:
@@ -34,13 +34,13 @@ jobs:
           packages: platform-tools
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run checks and build debug/release libraries
-        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease :chaldea-ocr-paddle:check :chaldea-ocr-paddle:assembleDebug :chaldea-ocr-paddle:assembleRelease :chaldea-ocr-demo:check :chaldea-ocr-demo:assembleDebug
+        run: ./gradlew --no-daemon --stacktrace --warning-mode=all :chaldea-ocr:check :chaldea-ocr:assembleDebug :chaldea-ocr:assembleRelease :chaldea-ocr-paddle:check :chaldea-ocr-paddle:assembleDebug :chaldea-ocr-paddle:assembleRelease :chaldea-ocr-demo:check :chaldea-ocr-demo:assembleDebug :chaldea-ocr-demo:assembleRelease
 
       - name: Verify official OpenCV native ELF alignment
         shell: bash
@@ -187,13 +187,13 @@ jobs:
       # Actions artifact storage can be exhausted independently of the build.
       # Publish the preview APK/AARs as a private-repository GitHub prerelease instead.
       - name: Publish installable preview release
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feature/live-screen-capture-p0'
+        if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/feature/live-screen-capture-p0' || github.ref == 'refs/heads/feature/unified-android-llama-jni')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="chaldea-ocr-preview-${GITHUB_RUN_NUMBER}"
+          tag="chaldea-unified-preview-${GITHUB_RUN_NUMBER}"
           gh release create "$tag" dist/* \
-            --title "Chaldea OCR preview ${GITHUB_RUN_NUMBER}" \
+            --title "Chaldea unified preview ${GITHUB_RUN_NUMBER}" \
             --notes "Automated Android preview build from ${GITHUB_SHA}. Not a stable release. Install and validate on a physical Android device before relying on it." \
             --prerelease
 
