@@ -165,7 +165,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        configureTranslatorButton = Button(this).apply {
+        importModelButton = Button(this).apply {
             text = "Importar modelo GGUF"
             setOnClickListener { pickTranslationModel() }
         }
@@ -503,7 +503,7 @@ class MainActivity : Activity() {
                         } else {
                             "Diálogo detectado. Traducción automática en curso…"
                         }
-                        translateButton.isEnabled = translatorApiKey().isNotBlank() && screenRegions.isNotEmpty()
+                        translateButton.isEnabled = translationReady && screenRegions.isNotEmpty()
                     }
                     if (screenRegions.isEmpty()) {
                         lastScheduledFingerprint = ""
@@ -643,6 +643,8 @@ class MainActivity : Activity() {
         worker.execute {
             paddleEngine?.close()
             paddleEngine = null
+            translationEngine?.close()
+            translationEngine = null
         }
         pendingTranslation.set(null)
         pendingTranslationFuture?.cancel(true)
