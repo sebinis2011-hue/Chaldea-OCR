@@ -83,11 +83,11 @@ Java_dev_chaldea_ocr_demo_LlamaNative_generate(JNIEnv * env, jobject, jstring pr
     llama_memory_clear(llama_get_memory(g_context), true);
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     llama_chat_message message = {"user", input.c_str()};
-    const int32_t formatted_size = llama_chat_apply_template(nullptr, &message, 1, true, nullptr, 0);
+    const int32_t formatted_size = llama_chat_apply_template(llama_model_chat_template(g_model, nullptr), &message, 1, true, nullptr, 0);
     std::string formatted = input;
     if (formatted_size > 0) {
         std::vector<char> chat_prompt(static_cast<size_t>(formatted_size) + 1);
-        const int32_t written = llama_chat_apply_template(nullptr, &message, 1, true,
+        const int32_t written = llama_chat_apply_template(llama_model_chat_template(g_model, nullptr), &message, 1, true,
                                                            chat_prompt.data(), static_cast<int32_t>(chat_prompt.size()));
         if (written > 0) formatted.assign(chat_prompt.data(), static_cast<size_t>(written));
     }
