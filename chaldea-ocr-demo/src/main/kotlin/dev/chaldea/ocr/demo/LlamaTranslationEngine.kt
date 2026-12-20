@@ -14,7 +14,7 @@ internal class LlamaTranslationEngine(private val context: Context) : AutoClosea
 
     fun load(model: File) {
         require(model.isFile && model.length() > 0L) { "El archivo GGUF no existe o está vacío." }
-        LlamaNative.loadModel(model.absolutePath, 2048, Runtime.getRuntime().availableProcessors())
+        LlamaNative.loadModel(model.absolutePath, 1024, Runtime.getRuntime().availableProcessors().coerceAtMost(4))
         loaded = true
     }
 
