@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feature/tesseract-jp-en-poc, feature/paddleocr-android-spike, test/fgo-ui-strengthening-screen, feature/chaldea-translator-bridge, feature/live-screen-capture-p0, feature/unified-android-llama-jni]
   pull_request:
-    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc, feature/chaldea-translator-bridge, feature/unified-android-llama-jni]
+    branches: [main, feature/foundation-and-multilingual-ocr, feature/tesseract-jp-en-poc, feature/chaldea-translator-bridge, feature/live-screen-capture-p0, feature/unified-android-llama-jni]
   workflow_dispatch:
 
 concurrency:
