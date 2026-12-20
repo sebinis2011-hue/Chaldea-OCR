@@ -533,124 +533,73 @@ class MainActivity : Activity() {
     }
 
     private fun scheduleAutomaticTranslation(result: OcrResult) {
-        if (!autoTranslateEnabled) return
-        val key = translatorApiKey()
-        if (key.isBlank()) {
-            postUi { status.text = "OCR listo. Configura ChaldeaTranslator para activar la traducción automática." }
-            return
-        }
+        if (!autoTranslateEnabled || !translationReady) return
         val source = result.regions.joinToString("\n") { it.text.trim() }
-        val fingerprint = MessageDigest.getInstance("SHA-256")
-            .digest(source.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        val fingerprint = MessageDigest.getInstance("SHA-256").digest(source.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
         if (fingerprint == lastTranslatedFingerprint || fingerprint == lastScheduledFingerprint) return
-
         lastScheduledFingerprint = fingerprint
         pendingTranslation.set(TranslationRequest(result, fingerprint))
         pendingTranslationFuture?.cancel(false)
         pendingTranslationFuture = translationScheduler.schedule({
             val request = pendingTranslation.getAndSet(null) ?: return@schedule
             try {
-                val translated = ChaldeaTranslatorClient().translateDetailed(request.result, key)
+                val blocks = translationEngine?.translateDetailed(request.result) ?: error("Motor local no cargado.")
                 if (autoTranslateEnabled && request.fingerprint == lastScheduledFingerprint) {
                     lastTranslatedFingerprint = request.fingerprint
-                    postUi {
-                        if (autoTranslateEnabled && request.fingerprint == lastScheduledFingerprint) {
-                            captureService?.showTranslation(translated)
-                            status.text = "Traducción actualizada · ${translated.size} bloques."
-                        }
-                    }
+                    postUi { captureService?.showTranslation(blocks); status.text = "Traducción local actualizada." }
                 }
             } catch (error: Exception) {
-                if (request.fingerprint == lastScheduledFingerprint) {
-                    lastScheduledFingerprint = ""
-                    postUi {
-                        status.text = "Error de traducción automática: " +
-                            (error.message ?: error.javaClass.simpleName)
-                    }
-                }
+                lastScheduledFingerprint = ""
+                postUi { status.text = "Error de traducción local: " + (error.message ?: error.javaClass.simpleName) }
             }
         }, 500, TimeUnit.MILLISECONDS)
     }
 
-    private fun translatorApiKey(): String =
-        getSharedPreferences("chaldea_translator", MODE_PRIVATE).getString("api_key", "").orEmpty()
+    private fun pickTranslationModel() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
+        startActivityForResult(intent, PICK_MODEL)
+    }
 
-    private fun configureTranslator() {
-        val input = EditText(this).apply {
-            hint = "Clave X-API-Key de Termux"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(translatorApiKey())
+    private fun importTranslationModel(uri: Uri) {
+        importModelButton.isEnabled = false
+        worker.execute {
+            try {
+                val parent = translationModelFile.parentFile ?: error("Directorio de modelos inválido.")
+                if (!parent.exists()) check(parent.mkdirs())
+                val temporary = File(parent, "active-model.gguf.import")
+                contentResolver.openInputStream(uri)?.use { input -> temporary.outputStream().buffered().use { output -> input.copyTo(output) } }
+                    ?: error("No se pudo leer el archivo seleccionado.")
+                check(temporary.length() > 1048576L) { "Archivo demasiado pequeño para GGUF." }
+                val magic = ByteArray(4)
+                temporary.inputStream().use { check(it.read(magic) == 4 && String(magic, Charsets.US_ASCII) == "GGUF") { "El archivo no es GGUF." } }
+                if (!temporary.renameTo(translationModelFile)) { temporary.copyTo(translationModelFile, true); temporary.delete() }
+                translationEngine?.close()
+                val engine = LlamaTranslationEngine(this)
+                engine.load(translationModelFile)
+                translationEngine = engine
+                translationReady = true
+                getSharedPreferences("chaldea_local", MODE_PRIVATE).edit().putString("model_path", translationModelFile.absolutePath).apply()
+                postUi { importModelButton.isEnabled = true; translateButton.isEnabled = lastOcrResult != null; status.text = "Modelo GGUF cargado. Traducción local activa." }
+            } catch (error: Exception) {
+                translationReady = false
+                postUi { importModelButton.isEnabled = true; translateButton.isEnabled = false; status.text = "Error al cargar GGUF: " + (error.message ?: error.javaClass.simpleName) }
+            }
         }
-        AlertDialog.Builder(this)
-            .setTitle("Conectar ChaldeaTranslator")
-            .setMessage(
-                "Inicia ChaldeaTranslator en Termux (API local en 127.0.0.1:8000) " +
-                    "y pega aquí la clave guardada en ~/.config/chaldeatranslator/api.key. " +
-                    "La clave se guarda solo en las preferencias privadas de esta app."
-            )
-            .setView(input)
-            .setNegativeButton("Cancelar", null)
-            .setNeutralButton("Borrar clave") { _, _ ->
-                getSharedPreferences("chaldea_translator", MODE_PRIVATE).edit().remove("api_key").apply()
-                pendingTranslation.set(null)
-                pendingTranslationFuture?.cancel(false)
-                lastScheduledFingerprint = ""
-                lastTranslatedFingerprint = ""
-                captureService?.hideTranslation()
-                translateButton.isEnabled = false
-            }
-            .setPositiveButton("Guardar") { _, _ ->
-                val key = input.text.toString().trim()
-                getSharedPreferences("chaldea_translator", MODE_PRIVATE)
-                    .edit().putString("api_key", key).apply()
-                pendingTranslation.set(null)
-                pendingTranslationFuture?.cancel(false)
-                lastScheduledFingerprint = ""
-                lastTranslatedFingerprint = ""
-                translateButton.isEnabled = key.isNotBlank() && lastOcrResult != null
-                status.text = if (key.isBlank()) "Clave borrada." else "ChaldeaTranslator configurado."
-                if (key.isNotBlank() && autoTranslateEnabled && captureBound) {
-                    lastOcrResult?.let(::scheduleAutomaticTranslation)
-                }
-            }
-            .show()
     }
 
     private fun translateLastResult() {
-        val result = lastOcrResult ?: run {
-            status.text = "Primero reconoce una captura."
-            return
-        }
-        val key = translatorApiKey()
-        if (key.isBlank()) {
-            configureTranslator()
-            return
-        }
+        val result = lastOcrResult ?: return
+        if (!translationReady) { status.text = "Importa un modelo GGUF."; return }
         translateButton.isEnabled = false
-        status.text = "Traduciendo regiones con ChaldeaTranslator local…"
         worker.execute {
             try {
-                val blocks = ChaldeaTranslatorClient().translateDetailed(result, key)
-                val translated = blocks.joinToString("\n\n") { it.translation }
-                postUi {
-                    status.text = "Traducción terminada."
-                    output.text = translated
-                    if (captureBound) captureService?.showTranslation(blocks)
-                    translateButton.isEnabled = true
-                    chooseButton.isEnabled = true
-                }
+                val blocks = translationEngine?.translateDetailed(result) ?: error("Motor local no cargado.")
+                postUi { output.text = blocks.joinToString("\n\n") { it.translation }; status.text = "Traducción local terminada."; if (captureBound) captureService?.showTranslation(blocks); translateButton.isEnabled = true }
             } catch (error: Exception) {
-                postUi {
-                    status.text = "Error de traducción: " +
-                        (error.message ?: error.javaClass.simpleName)
-                    translateButton.isEnabled = true
-                    chooseButton.isEnabled = true
-                }
+                postUi { status.text = "Error de traducción: " + (error.message ?: error.javaClass.simpleName); translateButton.isEnabled = true }
             }
         }
     }
-
     private fun decodeBitmap(uri: Uri): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         val boundsStream = contentResolver.openInputStream(uri) ?: error("No se pudo abrir la imagen.")
