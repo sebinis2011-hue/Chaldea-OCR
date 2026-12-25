@@ -10,7 +10,7 @@ This is a preventive engineering audit, not a claim that the library is producti
 - The Android library project builds on GitHub Actions; the last completed run before the current expanded CI changes passed.
 - The current code is an API skeleton and validated data-model prototype; it does not perform OCR.
 - No OCR engine, Japanese model, native runtime, or sample consumer app is integrated.
-- CI now runs the Gradle `check` lifecycle and debug/release assembly; the latest workflow revision is still being validated.
+- CI runs the Gradle `check` lifecycle and debug/release assembly, and is green on `main` (workflow run on commit c7b4806, 9 dic 2026).
 - CI does not run instrumentation tests on an emulator or physical device.
 - No accuracy, latency, memory, battery, APK-size, or ABI claims are established.
 
@@ -32,7 +32,7 @@ This is a preventive engineering audit, not a claim that the library is producti
 | P2 | Collection mutability | Read-only Kotlin `List` can still be backed by a mutable list supplied by a caller. | Mitigated in `OcrOptions` and `OcrResult`: constructor inputs are defensively copied and exposed through unmodifiable snapshots. Add equivalent protection to future collection properties. |
 | P2 | API compatibility checks | Common Kotlin Binary Compatibility Validator (BCV) does not currently register Android library tasks with AGP 9 built-in Kotlin. Kotlin's built-in `abiValidation` DSL is also unavailable through the AGP 9 Android library Kotlin extension in the reported setup. | Open tooling gap. Do not add BCV and assume it works: issue #312 documents the missing tasks. Re-evaluate API validation tooling when AGP/Kotlin support changes; meanwhile keep API changes deliberate and test consumer compilation. |
 | P2 | Consumer compile SDK | AGP 9 may require library consumers to use the same or higher compile SDK unless AAR metadata sets a lower minimum. | Mitigated in Gradle config: `aarMetadata.minCompileSdk = 23`, because the current public API only references platform APIs available below API 23. Revisit if future code/resources require newer platform APIs. |
-| P2 | Repository status | The GitHub repository is currently private. | Keep private until the maintainer explicitly chooses to publish it; do not change visibility automatically. |
+| P2 | Repository status | The GitHub repository was private; it is public now. | Resolved: visibility was opened by the maintainer. Keep the docs honest about project status. |
 | P3 | Provisional API ergonomics | `OcrOptions` and `OcrResult` were changed from data classes to regular classes to guarantee defensive snapshots. This removes generated `copy`, `componentN`, and data-class equality behavior. | Intentional while API is pre-v1. Decide final equality/copy semantics before declaring the public API stable. |
 
 ## Engine-specific risks to test (not yet defects in current code)
@@ -89,4 +89,4 @@ A 12-megapixel ARGB_8888 bitmap is roughly 48 MB before temporary buffers and na
 
 ## Current code changes from this audit
 
-The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. AAR metadata now declares consumer `minCompileSdk = 23`. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and the lack of cancellation. The expanded CI and latest API-hardening commits still require their newest run to pass.
+The model validation rejects zero-area boxes, non-finite confidence values, blank language tags, invalid region limits, and invalid result metadata. `OcrOptions.languageTags` and `OcrResult.regions` use defensive copies and unmodifiable list wrappers. `OcrInput.requireUsable()` checks recycling and dimension changes. AAR metadata now declares consumer `minCompileSdk = 23`. The engine contract documents bitmap ownership, single-instance concurrency expectations, maximum region count, and the lack of cancellation. CI is green on `main` for this state (verified on commit c7b4806).

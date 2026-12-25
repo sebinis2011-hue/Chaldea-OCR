@@ -11,7 +11,8 @@ This roadmap is provisional. A stage is complete only when its acceptance criter
 - [x] Choose Android/Kotlin and Gradle baseline.
 - [x] Add minimal Android library module and CI validation.
 - [ ] Add a checked-in Gradle Wrapper and verify local contributor build.
-- [ ] Resolve repository visibility and downstream library-license strategy.
+- [x] Resolve repository visibility (repository is public).
+- [ ] Resolve the downstream library-license strategy (GPL-3.0 vs LGPL/permissive).
 
 **Exit criteria:** clean project structure and a reproducible baseline build.
 
